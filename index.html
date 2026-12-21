@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSS DRP balance simulator</title>
+<meta name="claude:search" content="Interactive steady-state material and energy balance simulator for a Midrex direct reduction plant. Move sliders for oxide feed, process gas, natural gas, reformer temperature, oxygen injection and more, and the whole plant re-balances instantly: live flowsheet, KPIs, stream tables against the design balance, alarms and sensitivity sweeps. Also called a DRI process model, heat and mass balance calculator or what-if tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f3f1,#141618);--panel:light-dark(#ffffff,#1d2023);--ink:light-dark(#1b1d20,#eceae6);--mute:light-dark(#5d636a,#a3a8ad);--rule:light-dark(#d9d7d3,#33373b);--ox:#c23b22;--gas:light-dark(#1f6f8b,#5fb4d2);--hot:light-dark(#d06a12,#f0913f);--ok:light-dark(#2d7a46,#6cc58a);--warn:light-dark(#b07a00,#e4b23c);--steel:light-dark(#3c444c,#c6ccd2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border:1px solid var(--rule);background:var(--panel);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--steel)}
+:focus-visible{outline:2px solid var(--gas);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:#1b1d20;color:#f1efeb;padding:18px max(3vw,16px) 16px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(28px,3.4vw,40px)}
+header p{margin:6px 0 0;color:#b9bdc1;font-size:15px;max-width:70ch}
+header .acts{display:flex;flex-wrap:wrap;gap:8px}
+header button,header select{background:#2a2e33;border-color:#41464c;color:#f1efeb;min-height:42px;border-radius:6px;padding:0 12px}
+header select{border:1px solid #41464c}
+</style>
+<header>
+  <div>
+    <h1>JSS DRP balance simulator</h1>
+    <p>Midrex gas loop, reformer, heat recovery, solids and water circuits. Every change re-solves the full plant balance, calibrated to the Rev C design balance (DWG 3821-P1-20/-30/-40).</p>
+  </div>
+  <div class="acts">
+    <select id="scen" aria-label="Scenario"><option value="">Scenarios…</option></select>
+    <button id="undo" type="button">Undo</button>
+    <button id="reset" type="button">Reset to design</button>
+    <button id="pin" type="button">Pin as reference</button>
+  </div>
+</header>
+
+<style>
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--panel);border-bottom:1px solid var(--rule)}
+.k{padding:12px 16px;border-right:1px solid var(--rule)}
+.k b{display:block;font:600 26px/1.1 "Barlow Semi Condensed",sans-serif}
+.k span{font-size:14px;color:var(--mute)}
+.k i{font-style:normal;font-size:13px;margin-left:6px}
+.up{color:var(--ok)}.dn{color:var(--ox)}.k.bad b{color:var(--ox)}
+</style>
+<section id="kpis" aria-label="Key results"></section>
+
+<style>
+#main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:0;align-items:start}
+@media(max-width:980px){#main{grid-template-columns:minmax(0,1fr)}#ctl{max-height:none;position:static;order:2}}
+#ctl{background:var(--panel);border-right:1px solid var(--rule);position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:8px 16px 24px}
+#ctl details{border-bottom:1px solid var(--rule)}
+#ctl summary{cursor:pointer;padding:12px 0;font:600 18px "Barlow Semi Condensed",sans-serif;list-style:none;display:flex;justify-content:space-between}
+#ctl summary::after{content:"+";color:var(--mute)}#ctl details[open] summary::after{content:"–"}
+.f{padding:6px 0 12px}
+.f label{display:flex;justify-content:space-between;gap:8px;font-weight:500;font-size:15px}
+.f label em{font-style:normal;color:var(--mute);font-weight:400;white-space:nowrap}
+.f small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
+.f .row{display:flex;gap:8px;align-items:center}
+.f input[type=range]{flex:1;accent-color:var(--ox);height:32px}
+.f input[type=number]{width:96px;padding:6px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);text-align:right;font-size:16px}
+.f.chg label span:first-child{color:var(--ox)}
+#fs{padding:12px max(2vw,12px) 0}
+#fs svg{width:100%;height:auto;display:block}
+#fs .cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--mute);font-size:14px;padding:4px 4px 8px}
+svg text{font-family:Barlow,sans-serif;fill:var(--ink)}
+svg .u{fill:var(--panel);stroke:var(--steel);stroke-width:1.6}
+svg .un{font:600 15px "Barlow Semi Condensed",sans-serif}
+svg .tg{font-size:12px;fill:var(--mute)}
+svg .v{font-size:13.5px;font-weight:600}
+svg .vs{font-size:12.5px;fill:var(--mute)}
+svg .gas{stroke:var(--gas);stroke-width:3;fill:none}
+svg .ng{stroke:var(--steel);stroke-width:2;fill:none;stroke-dasharray:6 4}
+svg .hotl{stroke:var(--hot);stroke-width:3;fill:none}
+svg .air{stroke:var(--mute);stroke-width:2.4;fill:none}
+svg .sol{stroke:var(--ox);stroke-width:4;fill:none}
+svg .wat{stroke:light-dark(#4b86c5,#7fb0e6);stroke-width:2;fill:none}
+svg .ox{fill:var(--ox)}
+svg .bg{fill:var(--panel);opacity:.88}
+</style>
+<div id="main">
+<aside id="ctl" aria-label="Inputs"></aside>
+<section id="fs">
+<div class="cap"><span id="stat">Solving…</span><span>Line numbers from DWG 3821-P1-20; tags from the P&amp;ID knowledge graph</span></div>
+<svg viewBox="0 0 1200 600" role="img" aria-label="Live flowsheet of the Midrex plant">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<!-- solids -->
+<path class="sol" d="M145,22 V70" marker-end="url(#ar)"/>
+<path class="sol" d="M145,470 V540 M145,540 H60 V580 M145,540 H270" marker-end="url(#ar)"/>
+<!-- top gas -->
+<path class="hotl" d="M200,92 H300" marker-end="url(#ar)"/>
+<path class="gas" d="M370,78 H450" marker-end="url(#ar)"/>
+<path class="gas" d="M520,80 H582" marker-end="url(#ar)"/>
+<path class="gas" d="M505,62 V38 H465 V60" marker-end="url(#ar)"/>
+<path class="ng" d="M600,22 V62" marker-end="url(#ar)"/>
+<path class="gas" d="M618,80 H820 V110" marker-end="url(#ar)"/>
+<path class="hotl" d="M740,200 V258" marker-end="url(#ar)"/>
+<!-- reformed gas to bustle -->
+<path class="hotl" d="M560,400 H442" marker-end="url(#ar)"/>
+<path class="hotl" d="M408,400 H262 V330 H202" marker-end="url(#ar)"/>
+<path class="ng" d="M425,470 V418" marker-end="url(#ar)"/>
+<!-- fuel -->
+<path class="gas" d="M335,225 V505 H690 V442" marker-end="url(#ar)"/>
+<path class="ng" d="M500,560 V507" marker-end="url(#ar)"/>
+<!-- air -->
+<path class="air" d="M1110,540 V230 H1030 V202" marker-end="url(#ar)"/>
+<path class="air" d="M640,200 V236 H540 V480 H640 V442" marker-end="url(#ar)"/>
+<!-- flue -->
+<path class="hotl" d="M610,258 V202" marker-end="url(#ar)" style="stroke-dasharray:2 0"/>
+<path class="hotl" d="M1080,155 H1118" marker-end="url(#ar)"/>
+<path class="ng" d="M935,85 V108" marker-end="url(#ar)"/>
+<path class="ng" d="M935,200 V232" marker-end="url(#ar)"/>
+<path class="air" d="M1185,290 H1156" marker-end="url(#ar)"/>
+<!-- water -->
+<!-- units -->
+<path class="u" d="M90,70 H200 V370 L175,460 H115 L90,370 Z"/>
+<line x1="90" y1="300" x2="200" y2="300" stroke="var(--rule)" stroke-dasharray="4 4"/>
+<line x1="90" y1="370" x2="200" y2="370" stroke="var(--rule)" stroke-dasharray="4 4"/>
+<rect class="ox" x="86" y="322" width="8" height="16"/><rect class="ox" x="196" y="322" width="8" height="16"/>
+<text class="un" x="145" y="96" text-anchor="middle">Shaft furnace</text>
+<text class="tg" x="145" y="112" text-anchor="middle">RF-A01</text>
+<text class="vs" x="145" y="290" text-anchor="middle">reduction zone</text>
+<text class="vs" x="145" y="362" text-anchor="middle">transition</text>
+<text class="v" id="f_M" x="145" y="160" text-anchor="middle"></text>
+<text class="vs" id="f_C" x="145" y="180" text-anchor="middle"></text>
+<text class="vs" id="f_q" x="145" y="200" text-anchor="middle"></text>
+<text class="vs" id="f_r" x="145" y="220" text-anchor="middle"></text>
+<rect class="u" x="300" y="55" width="70" height="170" rx="30"/>
+<text class="un" x="335" y="128" text-anchor="middle">Top gas</text><text class="un" x="335" y="145" text-anchor="middle">scrubber</text>
+<text class="tg" x="335" y="162" text-anchor="middle">SR-A45</text>
+<path class="u" d="M450,60 L520,66 V96 L450,102 Z"/>
+<text class="tg" x="485" y="118" text-anchor="middle">CP-A57/A58</text>
+<circle class="u" cx="600" cy="80" r="17"/><text class="tg" x="578" y="104" text-anchor="end">MX-A55</text>
+<rect class="u" x="600" y="110" width="480" height="90" rx="4"/>
+<g id="hrb"></g>
+<rect class="u" x="560" y="258" width="300" height="184" rx="4"/>
+<g stroke="var(--rule)" stroke-width="2">
+<line x1="600" y1="285" x2="600" y2="420"/><line x1="640" y1="285" x2="640" y2="420"/><line x1="680" y1="285" x2="680" y2="420"/><line x1="720" y1="285" x2="720" y2="420"/><line x1="760" y1="285" x2="760" y2="420"/><line x1="800" y1="285" x2="800" y2="420"/><line x1="840" y1="285" x2="840" y2="420"/></g>
+<rect class="bg" x="612" y="300" width="196" height="96" rx="4"/>
+<text class="un" x="710" y="320" text-anchor="middle">Reformer RF-A40</text>
+<text class="v" id="r_d" x="710" y="342" text-anchor="middle"></text>
+<text class="vs" id="r_s" x="710" y="362" text-anchor="middle"></text>
+<text class="vs" id="r_f" x="710" y="382" text-anchor="middle"></text>
+<circle class="u" cx="425" cy="400" r="17"/><text class="tg" x="425" y="374" text-anchor="middle">MX-A44</text>
+<path class="u" d="M1118,40 H1150 L1156,300 H1112 Z"/>
+<text class="tg" x="1134" y="320" text-anchor="middle">ST-C10</text>
+<circle class="u" cx="1110" cy="556" r="16"/><text class="tg" x="1110" y="590" text-anchor="middle">CP-B01</text>
+<!-- labels -->
+<g id="lbl"></g>
+</svg>
+</section>
+</div>
+
+<style>
+#al{padding:16px max(3vw,16px);display:grid;gap:8px;background:var(--bg)}
+#al div{padding:10px 14px;border-radius:6px;background:var(--panel);border:1px solid var(--rule);font-size:15px}
+#al .alarm{border-color:var(--ox);box-shadow:inset 4px 0 0 var(--ox)}
+#al .warn{border-color:var(--warn);box-shadow:inset 4px 0 0 var(--warn)}
+#al .okm{box-shadow:inset 4px 0 0 var(--ok)}
+</style>
+<section id="al" aria-label="Alarms" aria-live="polite"></section>
+
+<style>
+#tabs{padding:0 max(3vw,16px) 40px}
+#tabs nav{display:flex;flex-wrap:wrap;gap:6px;border-bottom:2px solid var(--ink);padding-top:8px}
+#tabs nav button{border-radius:6px 6px 0 0;border-bottom:0;background:transparent}
+#tabs nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pane{display:none;padding-top:16px}.pane.on{display:block}
+.pane h2{font-size:clamp(24px,2.6vw,32px);margin:8px 0 4px}
+.pane p{max-width:80ch;color:var(--mute)}
+table{border-collapse:collapse;width:100%;background:var(--panel);font-size:15px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th{font-weight:600;background:var(--bg);position:sticky;top:0}
+td:first-child,th:first-child,td.l,th.l{text-align:left}
+td.l{white-space:normal;min-width:180px}
+tr.sec td{background:var(--bg);font-weight:600;text-align:left}
+.d.up{color:var(--ok)}.d.dn{color:var(--ox)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px;align-items:center}
+.tools select{min-height:42px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);padding:0 10px}
+#sw svg{width:100%;height:340px;display:block;background:var(--panel);border:1px solid var(--rule);border-radius:6px}
+.ebar{display:grid;grid-template-columns:minmax(120px,240px) minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:15px;padding:4px 0}
+.ebar div{height:16px;background:var(--hot);border-radius:2px}
+.ebar.cool div{background:var(--gas)}
+.notes li{margin:6px 0;max-width:90ch}
+code{font-size:14px}
+</style>
+<section id="tabs">
+<nav role="tablist">
+<button role="tab" data-p="pg" aria-selected="true">Gas streams</button>
+<button role="tab" data-p="ps">Solids</button>
+<button role="tab" data-p="pw">Water &amp; utilities</button>
+<button role="tab" data-p="pe">Energy</button>
+<button role="tab" data-p="sw">Sensitivity sweep</button>
+<button role="tab" data-p="pk">P&amp;ID context</button>
+<button role="tab" data-p="pn">Model notes</button>
+</nav>
+<div class="pane on" id="pg">
+<div class="tools"><button id="cpy" type="button">Copy gas table as CSV</button><span id="cpym" style="color:var(--mute)"></span></div>
+<div class="scroll"><table id="tg"></table></div>
+<p>PDF columns are the Rev C nominal values. Δ is model minus PDF. Lines marked “calc” have no single PDF line (e.g. total flue gas leaving the reformer box before the seal-gas split).</p>
+</div>
+<div class="pane" id="ps"><div class="scroll"><table id="ts"></table></div></div>
+<div class="pane" id="pw"><div class="scroll"><table id="tw"></table></div></div>
+<div class="pane" id="pe"><div id="te"></div></div>
+<div class="pane" id="sw">
+<h2>Sweep one input, watch one result</h2>
+<p>Runs the full balance at 21 points across the input's range, with all other inputs held at their current values. The dot is your current case.</p>
+<div class="tools"><select id="swx" aria-label="Input to sweep"></select><select id="swy" aria-label="Result to plot"></select><button id="swgo" type="button">Run sweep</button></div>
+<svg id="swc" aria-label="Sweep chart"></svg>
+</div>
+<div class="pane" id="pk">
+<h2>Where each handle lives on the P&amp;IDs</h2>
+<p>Context pulled from the JSS DRP knowledge graph (127 P&amp;ID sheets, 852 equipment items, 151 control loops). Mappings marked “inferred” are my reading of the line size and service, not a loop description.</p>
+<div class="scroll"><table id="tk" class="stack"></table></div>
+</div>
+<div class="pane" id="pn">
+<h2>How the balance is solved</h2>
+<ul class="notes" id="nl"></ul>
+<h2 style="margin-top:20px">Calibration constants</h2>
+<p>Fitted so the default inputs reproduce the Rev C design balance. Validation streams that were not fitted: top gas flow, top-gas fuel flow, combustion air, flue gas to heat recovery, total NG.</p>
+<div class="scroll"><table id="tc"></table></div>
+</div>
+</section>
+
+<script>
+/* Shadeed DRP (Midrex) steady-state material & energy balance engine.
+   Instant re-balance: every call re-solves the full plant from inputs.
+   Basis: DWG 3821-P1-20 (gas), -30 (water), -40 (solids), Rev C 2009.
+   Internal units: kmol/h, degC, barg, kJ/h. Nm3 = kmol * 22.414. */
+(function (root) {
+  'use strict';
+  const NM3 = 22.414, R = 8.314, PATM = 1.01325;
+  const SP = ['CO', 'CO2', 'H2', 'H2O', 'CH4', 'N2', 'O2', 'C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14'];
+  const HC = { CH4: 1, C2H6: 2, C3H8: 3, C4H10: 4, C5H12: 5, C6H14: 6 };
+  // Smith-Van Ness cp/R = A + B T + C T^2 + D/T^2 (T in K)
+  const CP = {
+    CO: [3.376, 0.557e-3, 0, -0.031e5], CO2: [5.457, 1.045e-3, 0, -1.157e5], H2: [3.249, 0.422e-3, 0, 0.083e5],
+    H2O: [3.470, 1.450e-3, 0, 0.121e5], N2: [3.280, 0.593e-3, 0, 0.040e5], O2: [3.639, 0.506e-3, 0, -0.227e5],
+    CH4: [1.702, 9.081e-3, -2.164e-6, 0], C2H6: [1.131, 19.225e-3, -5.561e-6, 0], C3H8: [1.213, 28.785e-3, -8.824e-6, 0],
+    C4H10: [1.935, 36.915e-3, -11.402e-6, 0], C5H12: [2.464, 45.351e-3, -14.111e-6, 0], C6H14: [3.025, 53.722e-3, -16.791e-6, 0]
+  };
+  const HF = { CO: -110530, CO2: -393510, H2: 0, H2O: -241820, N2: 0, O2: 0, CH4: -74520, C2H6: -83820, C3H8: -104680, C4H10: -125790, C5H12: -146760, C6H14: -166920 }; // kJ/kmol
+  const LHV = { CO: 282990, H2: 241820, CH4: 802300, C2H6: 1428600, C3H8: 2043100, C4H10: 2657300, C5H12: 3244900, C6H14: 3855100 }; // kJ/kmol
+  const ATOMS = {
+    CO: { C: 1, O: 1 }, CO2: { C: 1, O: 2 }, H2: { H: 2 }, H2O: { H: 2, O: 1 }, N2: { N: 2 }, O2: { O: 2 },
+    CH4: { C: 1, H: 4 }, C2H6: { C: 2, H: 6 }, C3H8: { C: 3, H: 8 }, C4H10: { C: 4, H: 10 }, C5H12: { C: 5, H: 12 }, C6H14: { C: 6, H: 14 }
+  };
+  const MW = { CO: 28.01, CO2: 44.01, H2: 2.016, H2O: 18.015, N2: 28.013, O2: 31.999, CH4: 16.043, C2H6: 30.07, C3H8: 44.097, C4H10: 58.12, C5H12: 72.15, C6H14: 86.18 };
+  // compositions (vol %)
+  const COMP = {
+    ngRaw: { CO2: 1, CH4: 85, N2: 4, C2H6: 5.4, C3H8: 3.0, C4H10: 0.9, C5H12: 0.4, C6H14: 0.3 },
+    ngFeed: { CO2: 1, CH4: 86.2, N2: 4, C2H6: 6.0, C3H8: 2.0, C4H10: 0.7, C5H12: 0.08, C6H14: 0.02 },
+    air: { H2O: 5.90, N2: 74.35, O2: 19.75 },
+    o2: { O2: 99.5, N2: 0.5 },
+    wetSeal: { CO2: 19.0, H2O: 4.21, N2: 75.01, O2: 1.77 },
+    drySeal: { CO2: 19.75, H2O: 0.46, N2: 77.95, O2: 1.84 }
+  };
+  // solids: kJ/kg K mean cp; Hf kJ/kg
+  const SOL = { Fe2O3: { cp: 0.90, hf: -824200 / 159.69, mw: 159.69 }, FeO: { cp: 0.80, hf: -272000 / 71.85, mw: 71.85 }, Fe: { cp: 0.70, hf: 0, mw: 55.845 }, C: { cp: 1.50, hf: 25100 / 12.011, mw: 12.011 }, G: { cp: 1.00, hf: 0, mw: 60 } };
+
+  // ---------- thermo helpers ----------
+  function hs(sp, T) { const c = CP[sp], T1 = T + 273.15, T0 = 298.15; return R * (c[0] * (T1 - T0) + c[1] / 2 * (T1 * T1 - T0 * T0) + c[2] / 3 * (T1 ** 3 - T0 ** 3) - c[3] * (1 / T1 - 1 / T0)); }
+  function cpi(sp, T) { const c = CP[sp], T1 = T + 273.15; return R * (c[0] + c[1] * T1 + c[2] * T1 * T1 + c[3] / (T1 * T1)); }
+  const mk = (n, T, P) => ({ n: Object.assign({}, n), T, P });
+  function tot(n) { let s = 0; for (const k in n) s += n[k]; return s; }
+  function add(...ns) { const o = {}; for (const n of ns) for (const k in n) o[k] = (o[k] || 0) + n[k]; return o; }
+  function scale(n, f) { const o = {}; for (const k in n) o[k] = n[k] * f; return o; }
+  function fromNm3(comp, nm3) { const o = {}, s = tot(comp); for (const k in comp) o[k] = nm3 / NM3 * comp[k] / s; return o; }
+  function Hstream(n, T) { let h = 0; for (const k in n) if (n[k]) h += n[k] * (HF[k] + hs(k, T)); return h; }
+  function Hsens(n, T) { let h = 0; for (const k in n) if (n[k]) h += n[k] * hs(k, T); return h; }
+  function cpMix(n, T) { let c = 0; for (const k in n) if (n[k]) c += n[k] * cpi(k, T); return c; }
+  function TfromH(n, H, Tg) { let T = Tg == null ? 300 : Tg; for (let i = 0; i < 40; i++) { const f = Hstream(n, T) - H; const d = cpMix(n, T); const dT = f / d; T -= dT; if (Math.abs(dT) < 1e-4) break; } return T; }
+  function atoms(n) { const a = { C: 0, H: 0, O: 0, N: 0 }; for (const k in n) { const at = ATOMS[k]; for (const e in at) a[e] += at[e] * n[k]; } return a; }
+  function pct(n) { const s = tot(n), o = {}; for (const k of SP) o[k] = s > 0 ? 100 * (n[k] || 0) / s : 0; return o; }
+  function lhvMix(n) { let h = 0; for (const k in n) if (LHV[k]) h += n[k] * LHV[k]; return h; } // kJ/h
+  function mwMix(n) { let m = 0; for (const k in n) m += n[k] * MW[k]; return m / tot(n); }
+  function psat(T) { return Math.pow(10, 8.07131 - 1730.63 / (233.426 + T)) / 750.062; } // bar
+  function hSol(m, T) { let h = 0; for (const k in m) h += m[k] * 1000 * (SOL[k].hf + SOL[k].cp * (T - 25)); return h; } // m in t/h -> kJ/h
+  function cpSol(m) { let c = 0; for (const k in m) c += m[k] * 1000 * SOL[k].cp; return c; }
+  const lnK1 = TK => 30.114 - 26830 / TK;          // CH4 + H2O = CO + 3H2 (bar^2)
+  const lnK2 = TK => 4400 / TK - 4.036;            // CO + H2O = CO2 + H2
+  const etaCO = TK => { const K = Math.pow(10, 688 / TK - 0.90); return K / (1 + K); };
+  const etaH2 = TK => { const K = Math.pow(10, -827 / TK + 0.468); return K / (1 + K); };
+
+  // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
+  const CAL = {
+    dT1: 74.4997,
+    dT2: -20.6803,
+    bustleLoss: 11304500,
+    botSealUp: 273.329,
+    phiRef: 0.463392,
+    Ktop: 1.06586,
+    furnLoss: -19470400,
+    kMet: 2.46707,
+    Minf: 0.995,
+    aB: 0.27,
+    aTZ: 0.718,
+    aCZ: 0.6,
+    dTrz: 80,
+    lowLoss: 43.5484,
+    rcT: 122.355,
+    etaP: 0.824267,
+    boxLoss: 56640200,
+    dTbox: 230,
+    dTflue: 25,
+    UA: [255195, 244922, 160927, 19467.9, 199532],
+    hrLoss: 10278800,
+    TmidFG: 330,
+    dPscrub: 0.088,
+    dPme: 0.015,
+    dPfurn: 1.145,
+    dPbo: 0.054,
+    dPref: 0.247,
+    dPpre: 0.057,
+    dPmix: 0.017,
+    pwOther: 54659000,
+    mcwBase: 21352100,
+    mkOther: 64.97,
+    metE: 60000,
+    QrefD: 559876000,
+    QpwD: 295169000,
+    QmcwD: 22694800
+  };
+
+  const DEFAULTS = {
+    oxide: 273.4, feoOx: 0.28, gangue: 2.97, loi: 1.42, oxLoss: 1.463,
+    tzNG: 3588, czNG: 0, upperSeal: 2608,
+    procGas: 174816, recycle: 35011, Tps: 63, Ptop: 0.388,
+    feedNG: 36936, Tref: 920, enrichNG: 4781, o2: 1115,
+    flueO2: 1.42, auxNG: 540, auxAir: 6489, Tamb: 28, hrSP: 1150, ejAir: 515859, sealFlue: 13054,
+    Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
+    hdri: 100, reox: 1.0
+  };
+
+  // ---------- unit models ----------
+  function reformer(feed, Tout, Pout, cal) {
+    const n = Object.assign({}, feed.n);
+    // heavies reform completely: CnH2n+2 + n H2O -> n CO + (2n+1) H2
+    for (const k of ['C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14']) {
+      const v = n[k] || 0, c = HC[k]; if (!v) continue;
+      n.H2O = (n.H2O || 0) - c * v; n.CO = (n.CO || 0) + c * v; n.H2 = (n.H2 || 0) + (2 * c + 1) * v; n[k] = 0;
+    }
+    const c0 = n.CH4 || 0, w0 = n.H2O || 0, o0 = n.CO || 0, h0 = n.H2 || 0, d0 = n.CO2 || 0;
+    const other = tot(n) - c0 - w0 - o0 - h0 - d0;
+    const P = Pout + PATM, T1 = Tout + 273.15 - cal.dT1, T2 = Tout + 273.15 - cal.dT2;
+    const st = (x1, x2) => ({ CH4: c0 - x1, H2O: w0 - x1 - x2, CO: o0 + x1 - x2, H2: h0 + 3 * x1 + x2, CO2: d0 + x2 });
+    const F = (x1, x2) => { const s = st(x1, x2); const N = c0 + w0 + o0 + h0 + d0 + 2 * x1 + other;
+      return [Math.log(s.CO * s.H2 ** 3 / (s.CH4 * s.H2O)) + 2 * Math.log(P / N) - lnK1(T1), Math.log(s.CO2 * s.H2 / (s.CO * s.H2O)) - lnK2(T2)]; };
+    const ok = (x1, x2) => { const s = st(x1, x2); return s.CH4 > 1e-9 && s.H2O > 1e-9 && s.CO > 1e-9 && s.CO2 > 1e-9; };
+    // nested bisection: inner WGS extent x2 for given x1, outer SMR extent x1 (both monotone)
+    const solveX2 = x1 => { let lo = -(d0) + 1e-9 * (c0 + 1), hi = Math.min(w0 - x1, o0 + x1) - 1e-9 * (c0 + 1);
+      for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2, s = st(x1, m); const g = Math.log(s.CO2 * s.H2 / (s.CO * s.H2O)) - lnK2(T2); if (g > 0) hi = m; else lo = m; }
+      return (lo + hi) / 2; };
+    let a = 1e-9, b = Math.min(c0, w0 + d0) * (1 - 1e-9);
+    let x1 = 0, x2 = 0;
+    for (let i = 0; i < 80; i++) { const m = (a + b) / 2, m2 = solveX2(m); const f = F(m, m2)[0]; if (f > 0 || !isFinite(f)) b = m; else a = m; }
+    x1 = (a + b) / 2; x2 = solveX2(x1);
+    const s = st(x1, x2);
+    const out = Object.assign({}, n, s);
+    out.CH4 = s.CH4;
+    const prod = mk(out, Tout, Pout);
+    const duty = Hstream(out, Tout) - Hstream(feed.n, feed.T);
+    return { out: prod, duty, conv: x1 / c0 };
+  }
+
+  function burnFrac(n, o2kmol) { // O2 reacts with H2 and CO proportional to content
+    const o = Object.assign({}, n); const red = (o.H2 || 0) + (o.CO || 0); const fuel = Math.min(2 * o2kmol, 0.98 * red);
+    const fH = (o.H2 || 0) / red; o.H2 -= fuel * fH; o.H2O = (o.H2O || 0) + fuel * fH; o.CO -= fuel * (1 - fH); o.CO2 = (o.CO2 || 0) + fuel * (1 - fH);
+    o.O2 = (o.O2 || 0) - fuel / 2; if (o.O2 < 1e-9) o.O2 = 0; return o;
+  }
+
+  function combustProducts(n) { // complete combustion, returns {prod, o2need}
+    const a = atoms(n); const o2in = n.O2 || 0;
+    const prod = { CO2: a.C, H2O: a.H / 2, N2: a.N / 2 };
+    const o2need = a.C + a.H / 4 - a.O / 2; // net O2 needed beyond oxygen in fuel
+    return { prod, o2need };
+  }
+
+  function hx(hot, Thin, cold, Tcin, UA) { // counterflow e-NTU with iteration on mean cp
+    let Tho = Thin - 100, Tco = Tcin + 100;
+    for (let i = 0; i < 6; i++) {
+      const Ch = (Hsens(hot, Thin) - Hsens(hot, Tho)) / Math.max(Thin - Tho, 1e-3);
+      const Cc = (Hsens(cold, Tco) - Hsens(cold, Tcin)) / Math.max(Tco - Tcin, 1e-3);
+      const Cmin = Math.min(Ch, Cc), Cmax = Math.max(Ch, Cc), Cr = Cmin / Cmax, NTU = UA / Cmin;
+      const eps = Math.abs(1 - Cr) < 1e-6 ? NTU / (1 + NTU) : (1 - Math.exp(-NTU * (1 - Cr))) / (1 - Cr * Math.exp(-NTU * (1 - Cr)));
+      const Q = eps * Cmin * (Thin - Tcin);
+      Tco = TfromH(cold, Hstream(cold, Tcin) + Q, Tco); Tho = TfromH(hot, Hstream(hot, Thin) - Q, Tho);
+    }
+    return { Tho, Tco, Q: Hstream(cold, Tco) - Hstream(cold, Tcin) };
+  }
+  function uaFromDesign(hot, Thin, Tho, cold, Tcin, Tco) {
+    const Q = Hstream(cold, Tco) - Hstream(cold, Tcin);
+    const d1 = Thin - Tco, d2 = Tho - Tcin; const lm = Math.abs(d1 - d2) < 1e-6 ? d1 : (d1 - d2) / Math.log(d1 / d2);
+    return Q / lm;
+  }
+
+  // ---------- full plant ----------
+  function simulate(inpUser, calUser, design) {
+    const I = Object.assign({}, DEFAULTS, inpUser || {});
+    const cal = Object.assign({}, CAL, calUser || {});
+    const D = design || root.MidrexDesignRef || null;
+    const warn = [];
+
+    // --- solids feed ---
+    const fe2o3Ox = 100 - I.feoOx - I.gangue - I.loi;
+    const lossT = I.oxide * I.oxLoss / 100;
+    const dryOx = I.oxide * (1 - I.loi / 100) - lossT;
+    const dryBasis = 100 - I.loi;
+    const mOx = { Fe2O3: dryOx * fe2o3Ox / dryBasis, FeO: dryOx * I.feoOx / dryBasis, G: dryOx * I.gangue / dryBasis };
+    const FeTot = (mOx.Fe2O3 * 2 / 159.69 + mOx.FeO / 71.85) * 1000; // kmol/h
+    const Oox = (mOx.Fe2O3 * 3 / 159.69 + mOx.FeO / 71.85) * 1000;
+    const loiH2O = I.oxide * I.loi / 100 * 1000 / 18.015;
+    const lossSol = { Fe2O3: lossT * fe2o3Ox / 100, FeO: lossT * I.feoOx / 100, G: lossT * I.gangue / 100 };
+
+    // fixed small streams
+    const nTZ = fromNm3(COMP.ngRaw, I.tzNG), nCZ = fromNm3(COMP.ngRaw, I.czNG);
+    const nUS = fromNm3(COMP.wetSeal, I.upperSeal), nBS = fromNm3(COMP.drySeal, cal.botSealUp);
+    const nEN = fromNm3(COMP.ngRaw, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
+    const nFeedNG = fromNm3(COMP.ngFeed, I.feedNG);
+    const nAuxNG = fromNm3(COMP.ngRaw, I.auxNG), nAuxAir = fromNm3(COMP.air, I.auxAir);
+
+    // tear variables (start at design)
+    let top = { n: fromNm3({ CO: 19.55, CO2: 15.32, H2: 34.68, H2O: 25.84, CH4: 1.36, N2: 3.25 }, 316992), T: 379 };
+    let TairHot = 648, TfgPre = 556, TngPre = 382, TfgMid = cal.TmidFG, TairCold = 251, TfgMix = 138;
+    let Tpc = I.Tsw + 2, Gb_ratio = 1;
+    let RES = {};
+    let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
+
+    for (let iter = 0; iter < (cal.maxIter || 80); iter++) {
+      const topPrev = tot(top.n);
+      // ---- top gas scrubber ----
+      const topFlowRatio = tot(top.n) * NM3 / 316992;
+      const Pscr = I.Ptop - cal.dPscrub * topFlowRatio ** 2;
+      const PscrA = Pscr + PATM;
+      const Tfs = Tpc + 5;
+      const yPS = Math.min(psat(I.Tps) / PscrA, 0.9), yFS = Math.min(psat(Tfs) / PscrA, 0.9);
+      const dry = Object.assign({}, top.n); delete dry.H2O; const nDry = tot(dry);
+      const procDry = I.procGas / NM3 * (1 - yPS);
+      let fuelDryAmt = nDry - procDry; let infeasible = false;
+      if (fuelDryAmt < 0.02 * nDry) { infeasible = true; fuelDryAmt = 0.02 * nDry; }
+      const procDryUse = nDry - fuelDryAmt;
+      const proc = scale(dry, procDryUse / nDry); proc.H2O = procDryUse * yPS / (1 - yPS);
+      const tgf = scale(dry, fuelDryAmt / nDry); tgf.H2O = fuelDryAmt * yFS / (1 - yFS);
+      const condensate = (top.n.H2O || 0) - proc.H2O - tgf.H2O; // kmol/h
+      const Qscrub = Hstream(top.n, top.T) - Hstream(proc, I.Tps) - Hstream(tgf, Tfs) - condensate * (-285830 + 75.3 * (I.Tps - 25));
+
+      // ---- process gas compressor ----
+      Ps = Pscr - cal.dPme * (tot(proc) * NM3 / 174816) ** 2;
+      const rc = scale(proc, I.recycle / NM3 / tot(proc));
+      const suct = add(proc, rc);
+      const Tsuct = TfromH(suct, Hstream(proc, I.Tps) + Hstream(rc, cal.rcT), 70);
+      const PR = (Pd + PATM) / (Ps + PATM);
+      const Tm = Tsuct + 50; const cpm = cpMix(suct, Tm) / tot(suct);
+      const Tdis = (Tsuct + 273.15) * Math.pow(PR, R / cpm / cal.etaP) - 273.15;
+      const Wcomp = (Hstream(suct, Tdis) - Hstream(suct, Tsuct)) / 0.97 / 3600; // kW
+
+      // ---- feed gas mixer ----
+      const feed = add(proc, nFeedNG);
+      TfgMix = TfromH(feed, Hstream(proc, Tdis) + Hstream(nFeedNG, 25), 140);
+      const feedFlowRatio = tot(feed) * NM3 / 211752;
+
+      // ---- reformer ----
+      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, cal);
+      const refFlowRatio = tot(ref.out.n) * NM3 / 288303;
+
+      // ---- bustle: enrichment NG + O2 injection ----
+      const mixIn = add(ref.out.n, nEN, nO2);
+      const bn = burnFrac(mixIn, nO2.O2 || 0);
+      const Hb = Hstream(ref.out.n, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 39) - cal.bustleLoss;
+      const Tb = TfromH(bn, Hb, 930);
+      const Gb = tot(bn); Gb_ratio = Gb * NM3 / 293260;
+
+      // ---- pressures (quadratic in flow) ----
+      Pbustle = I.Ptop + cal.dPfurn * Math.pow(Gb_ratio, 1.8);
+      const Pbo = Pbustle + cal.dPbo * Gb_ratio ** 2;
+      PrefOut = Pbo + 0.005;
+      const PrefIn = PrefOut + cal.dPref * feedFlowRatio ** 2;
+      const Ppre = PrefIn + cal.dPpre * feedFlowRatio ** 2;
+      Pd = Ppre + cal.dPmix * feedFlowRatio ** 2;
+
+      // ---- shaft furnace ----
+      const lowerGas = add(bn, nTZ, nCZ, nBS);
+      const hcC = n => { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; };
+      const CbHC = hcC(bn), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
+      const Cred = cal.aB * CbHC, Ctz = cal.aTZ * CtzHC + cal.aCZ * CczHC, Cdep = Cred + Ctz;
+      const hcLeft = CbHC + CtzHC + CczHC - Cdep;
+      const xiR = cal.phiRef * hcLeft;
+      const CH4top = hcLeft - xiR;
+      const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
+      const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
+      const fH2 = ((lowerGas.H2 || 0) + 2 * Cdep + 3 * xiR) / (red0 + 2 * Cdep + 4 * xiR);
+      const TbK = Tb + 273.15;
+      const etaEq = fH2 * etaH2(TbK) + (1 - fH2) * etaCO(TbK);
+      const Omax = etaEq * Rp - (ox0 - xiR);
+      const rCap = Math.max(Omax, 0) / FeTot;
+      const kin = cal.kMet * Math.exp(-cal.metE / 8.314 * (1 / TbK - 1 / (930 + 273.15))) * Math.pow(273.4 / I.oxide, 0.3);
+      let M = cal.Minf * (1 - Math.exp(-kin * rCap)); M = Math.min(M, rCap, 0.999); M = Math.max(M, 0);
+      const Oprod = FeTot * (1 - M);
+      const Orem = Oox - Oprod;
+      // top gas by element balance + shift equilibrium
+      const gasIn = add(lowerGas, nUS); gasIn.H2O = (gasIn.H2O || 0) + loiH2O;
+      const A = atoms(gasIn);
+      const Ctot = A.C - Cdep, Htot = A.H, Otot = A.O + Orem;
+      const Cc = Ctot - CH4top, Hh2 = (Htot - 4 * CH4top) / 2;
+      let lo = Math.max(1e-9, Otot - Cc - Hh2 + 1e-9), hi = Math.min(Cc, Otot - Cc) - 1e-9;
+      const fa = a => { const CO = Cc - a, H2O = Otot - Cc - a, H2 = Hh2 - H2O; return a * H2 - cal.Ktop * CO * H2O; };
+      if (hi <= lo) { warn.push({ lvl: 'alarm', msg: 'Furnace top-gas element balance infeasible (check oxygen vs reductant).' }); hi = lo + 1; }
+      for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (fa(m) > 0) hi = m; else lo = m; }
+      const aCO2 = (lo + hi) / 2;
+      const topN = { CO: Cc - aCO2, CO2: aCO2, H2O: Otot - Cc - aCO2, H2: Hh2 - (Otot - Cc - aCO2), CH4: CH4top, N2: A.N / 2 };
+      // product
+      const Trz = Tb - cal.dTrz;
+      const mProd = { Fe: FeTot * M * 55.845 / 1000, FeO: Oprod * 71.85 / 1000, G: mOx.G, C: Cdep * 12.011 / 1000 };
+      const mRZ = Object.assign({}, mProd, { C: Cred * 12.011 / 1000 });
+      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, TngPre) + Hsens(nCZ, Trz) - Hsens(nCZ, 25);
+      const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
+      // energy -> top gas T
+      const Hin = Hstream(bn, Tb) + Hstream(nTZ, TngPre) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
+        + hSol(mOx, 25) + hSol(lossSol, 25) + loiH2O * (-285830);
+      const Hout0 = hSol(mProd, Tprod) + cal.furnLoss;
+      const Ttop = (function () { let T = top.T; for (let i = 0; i < 30; i++) { const f = Hstream(topN, T) + hSol(lossSol, T) - (Hin - Hout0); const d = cpMix(topN, T) + cpSol(lossSol); T -= f / d; } return T; })();
+      const topNew = { n: topN, T: Ttop };
+
+      // ---- reformer combustion ----
+      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty));
+      const yO2 = I.flueO2 / 100;
+      const TblowOut = I.Tamb + 14 * 1; // updated below
+      const firing = (xNG, beta) => {
+        const ngF = fromNm3(COMP.ngRaw, xNG);
+        const fuel = add(scale(tgf, beta), ngF);
+        const all = add(fuel, nAuxNG);
+        const cp = combustProducts(all);
+        const S = cp.o2need - (nAuxAir.O2 || 0); // O2 needed from main air
+        const Fp = tot(cp.prod) + tot(nAuxAir) - (nAuxAir.O2 || 0);
+        // main air A (kmol): flue O2 = 0.1975 A - S ; flue tot = Fp + A - S ... (aux air O2 used first)
+        const xO2 = COMP.air.O2 / 100;
+        const Aair = Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0);
+        const air = scale(COMP.air, Aair / 100);
+        const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
+        const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, 36);
+        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss;
+        return { resid, ngF, fuel, air, Aair, flue, Hin };
+      };
+      let xNG = 3874, beta = 1, fr;
+      { const f0 = firing(0, 1).resid;
+        if (f0 >= 0) { xNG = 0; let b0 = 0, b1 = 1; for (let i = 0; i < 50; i++) { const bm = (b0 + b1) / 2; if (firing(0, bm).resid > 0) b1 = bm; else b0 = bm; } beta = (b0 + b1) / 2; }
+        else { let x0 = 0, x1 = 80000; for (let i = 0; i < 60; i++) { const xm = (x0 + x1) / 2; if (firing(xm, 1).resid > 0) x1 = xm; else x0 = xm; } xNG = (x0 + x1) / 2; }
+        fr = firing(xNG, beta); }
+      const airMain = fr.air, flueBox = fr.flue;
+
+      // ---- flue split, dilution, heat recovery ----
+      const sealFlueN = scale(flueBox, Math.min(I.sealFlue / NM3, 0.5 * tot(flueBox)) / tot(flueBox));
+      const flueHR0 = add(flueBox, scale(sealFlueN, -1));
+      const TblowA = I.Tamb + 14 * (tot(airMain) * NM3 / 251182) ** 2;
+      let Thr = TfromH(flueHR0, Hstream(flueHR0, Tflue) - cal.dTflue * cpMix(flueHR0, Tflue), Tflue - 25);
+      let dil = {}, dilNm3 = 0;
+      if (Thr > I.hrSP) { // TC-C02: dilution air to hold HR inlet temperature
+        let d0 = 0, d1 = 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; const dn = fromNm3(COMP.air, dm); const m = add(flueHR0, dn);
+          const T = TfromH(m, Hstream(flueHR0, Thr) + Hstream(dn, TblowA), Thr); if (T > I.hrSP) d0 = dm; else d1 = dm; }
+        dilNm3 = (d0 + d1) / 2; dil = fromNm3(COMP.air, dilNm3); const m = add(flueHR0, dil); Thr = TfromH(m, Hstream(flueHR0, Thr) + Hstream(dil, TblowA), Thr); }
+      const flueHR = add(flueHR0, dil);
+      const fRatio = tot(flueHR) * NM3 / 311334;
+      const ngPre = add(nEN, nTZ);
+      const UAs = cal.UA.map((u, i) => {
+        const cr = [tot(airMain) * NM3 / 251182, tot(feed) * NM3 / 211752, tot(feed) * NM3 / 211752, tot(ngPre) * NM3 / 8369, tot(airMain) * NM3 / 251182][i];
+        return u * Math.pow(fRatio, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
+      // iterate the coupled air path
+      let Tf = Thr, e1, e2, e3, e4, e5;
+      e1 = hx(flueHR, Tf, airMain, TairCold, UAs[0]); Tf = e1.Tho;
+      e2 = hx(flueHR, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
+      e3 = hx(flueHR, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;
+      e4 = hx(flueHR, Tf, ngPre, 25, UAs[3]); Tf = e4.Tho;
+      e5 = hx(flueHR, Tf, airMain, TblowA, UAs[4]); Tf = e5.Tho;
+      const TflueOut = TfromH(flueHR, Hstream(flueHR, Tf) - cal.hrLoss, Tf);
+      const relax = cal.freezeHR ? 0 : 0.6;
+      TairCold = TairCold + relax * (e5.Tco - TairCold);
+      TairHot = TairHot + relax * (e1.Tco - TairHot);
+      TfgMid = TfgMid + relax * (e3.Tco - TfgMid);
+      TfgPre = TfgPre + relax * (e2.Tco - TfgPre);
+      TngPre = TngPre + relax * (e4.Tco - TngPre);
+
+      // ---- ejector stack ----
+      const ejA = fromNm3(COMP.air, I.ejAir);
+      const TejA = I.Tamb + 6 * (I.ejAir / 515859) ** 2;
+      const stack = add(flueHR, ejA);
+      const Tstack = TfromH(stack, Hstream(flueHR, TflueOut) + Hstream(ejA, TejA), 170);
+
+      // ---- water: process water / sea water ----
+      const Qpw = Qscrub + cal.pwOther * (1 + 0 * 0); // kJ/h to process water
+      const QpwD = cal.QpwD || Qpw;
+      const swCp = 4.0 * 1025; // kJ/m3K
+      const TswOutPW = I.Tsw + Qpw / (I.swPW * swCp);
+      const TpcNew = I.Tsw + 2 * (Qpw / QpwD) * Math.sqrt(8748 / Math.max(I.swPW, 1));
+      Tpc = Tpc + 0.6 * (TpcNew - Tpc);
+      const pwFlow = 1922.8 * (Qpw / QpwD);
+      const TpwHot = Tpc + Qpw / (Math.max(pwFlow, 1) * 4186);
+      // MCW
+      const Wblow = tot(airMain) * NM3 / 3600 * (0.185 * (tot(airMain) * NM3 / 251182) ** 2 * 1e5) / 0.80 / 1000 * 1.0 * ((I.Tamb + 273.15) / 273.15); // kW
+      const Waux = I.auxAir / 3600 * 0.105e5 / 0.75 / 1000 * ((I.Tamb + 273.15) / 273.15);
+      const Wej = I.ejAir / 3600 * 0.101e5 / 0.80 / 1000 * ((TejA + 273.15) / 273.15);
+      const Qmcw = cal.mcwBase + 0.03 * (Wcomp + Wblow + Wej) * 3600; // kJ/h
+      const Tmcws = I.Tsw + 6 * Math.sqrt(910 / Math.max(I.swMCW, 1)) * (Qmcw / (cal.QmcwD || Qmcw));
+      const Tmcwr = Tmcws + Qmcw / (602.4 * 4186);
+      const TswOutMCW = I.Tsw + Qmcw / (Math.max(I.swMCW, 1) * swCp);
+
+      // ---- solids products ----
+      const disch = mProd.Fe + mProd.FeO + mProd.G + mProd.C;
+      const bsgDust = disch * 0.01904;
+      const hdri = Math.min(I.hdri, disch - bsgDust);
+      if (I.hdri > disch - bsgDust) warn.push({ lvl: 'warn', msg: 'HDRI demand exceeds furnace discharge; HDRI limited to available product.' });
+      const toBriq = disch - bsgDust - hdri;
+      const hbDust = toBriq * 0.01435, fines = (toBriq - hbDust) * 0.02016, hbi = toBriq - hbDust - fines;
+      const Mp = Math.max(M - I.reox / 100, 0);
+      const prodComp = (Mx) => { const FeM = FeTot * Mx * 55.845 / 1000, FeO = FeTot * (1 - Mx) * 71.85 / 1000; const s = FeM + FeO + mProd.G + mProd.C;
+        return { Fe: 100 * FeM / s, FeO: 100 * FeO / s, G: 100 * mProd.G / s, C: 100 * mProd.C / s, FeT: 100 * FeTot * 55.845 / 1000 / s, M: 100 * Mx }; };
+      const product = hdri + hbi;
+
+      // ---- water balance ----
+      const condM3 = condensate * 18.015 / 1000;
+      const solidsWater = 3.225 * ((lossT + hbDust + bsgDust) / 9.0);
+      const quenchLoss = 0.12 * hbi;
+      const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
+
+      RES = { iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
+        proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, bn, Tb, Gb, top: topNew,
+        M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
+        xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, dilNm3, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
+        Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
+        disch, bsgDust, hdri, toBriq, hbDust, fines, hbi, product, prodComp, condM3, makeup, solidsWater, quenchLoss,
+        infeasible, nTZ, nCZ, nEN, nO2, nFeedNG, nAuxNG, nAuxAir, nUS, yPS, yFS };
+      // relax top gas
+      const rl = 0.7;
+      const nn = {}; for (const k of new Set([...Object.keys(top.n), ...Object.keys(topN)])) nn[k] = (top.n[k] || 0) * (1 - rl) + (topN[k] || 0) * rl;
+      top = { n: nn, T: top.T * (1 - rl) + Ttop * rl };
+      if (iter > 5 && Math.abs(tot(top.n) - topPrev) / topPrev < 1e-7 && Math.abs(e1.Tco - TairHot) < 0.01) break;
+    }
+    RES.top = top;
+    RES.warn = warn;
+    return post(RES, D);
+  }
+
+  function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
+  function post(R, D) {
+    const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
+    const L = {};
+    L['101'] = g(R.top.n, R.top.T, I.Ptop);
+    L['102'] = g(R.proc, I.Tps, R.Pscr);
+    L['103'] = g(add(R.proc, R.rc), R.Tsuct, R.Ps);
+    L['105'] = g(add(R.proc, R.rc), R.Tdis, R.Pd);
+    L['108'] = g(R.rc, R.Tdis, R.Pd);
+    L['112'] = g(R.proc, R.Tdis, R.Pd - 0.015);
+    L['114'] = g(R.feed, R.TfgMix, R.Pd - 0.017);
+    L['115'] = g(R.feed, R.TfgPre, R.Pd - 0.074);
+    L['116'] = g(R.ref.out.n, I.Tref, R.PrefOut);
+    L['121'] = g(R.bn, R.Tb, R.Pbustle + 0.054);
+    L['141'] = g(R.tgf, R.Tfs, R.Pscr);
+    L['142'] = g(scale(R.tgf, 1 - R.beta), R.Tfs, R.Pscr);
+    L['144'] = g(R.fr.fuel, R.Tfs, 0.104);
+    L['307'] = g(R.nFeedNG, 25, 2.046);
+    L['308'] = g(R.ngPre, 25, 3.1);
+    L['309'] = g(R.ngPre, R.TngPre, 3.067);
+    L['310'] = g(R.fr.ngF, 25, 0.273);
+    L['311'] = g(R.nAuxNG, 25, 0.003);
+    L['312'] = g(R.nEN, R.TngPre, 3.067);
+    L['313'] = g(R.nTZ, R.TngPre, 3.067);
+    L['317'] = g(R.nCZ, 25, 3.1);
+    L['403'] = g(R.airMain, R.TblowA, 0.124);
+    L['404'] = g(R.airMain, R.TairCold, 0.110);
+    L['405'] = g(R.airMain, R.TairHot, 0.059);
+    L['410'] = g(R.nAuxAir, I.Tamb, -0.005);
+    L['FLUE'] = g(R.flueBox, R.Tflue, -0.003);
+    L['220'] = g(R.sealFlueN, R.Tflue, -0.003);
+    L['HRIN'] = g(R.flueHR, R.Thr, -0.003);
+    L['HROUT'] = g(R.flueHR, R.TflueOut, -0.008);
+    L['209'] = g(R.stack, R.Tstack, 0);
+    L['431'] = g(R.ejA, I.Tamb + 6, 0.096);
+    L['493'] = g(R.nO2, 39, 3.067);
+    L['233'] = g(R.nUS, 42, 0.393);
+
+    const ngTotal = I.feedNG + R.xNG + I.auxNG + I.enrichNG + I.tzNG + I.czNG;
+    const ngLHV = (lhvMix(R.nFeedNG) + lhvMix(add(R.fr.ngF, R.nAuxNG, R.nEN, R.nTZ, R.nCZ))) / 4.1868 / 1e6; // Gcal/h
+    const ngHHVfac = 10239 / 9267;
+    const prod = R.product;
+    const kWtot = R.Wcomp + R.Wblow + R.Waux + R.Wej;
+    const bn = pct(R.bn);
+    const fe = pct(R.feed);
+    const ac = atoms(R.feed);
+    const K = {
+      product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
+      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Cprod: 100 * R.mProd.C / R.disch,
+      Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
+      quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
+      bustleNm3t: tot(R.bn) * NM3 / prod,
+      refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
+      oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
+      ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
+      o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
+      ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
+      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3,
+      condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
+      Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
+      solidsPonds: R.solidsWater, Pd: R.Pd, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
+      fuelFromNG: 100 * lhvMix(R.fr.ngF) / Math.max(lhvMix(R.fr.fuel), 1), rCap: R.rCap, etaEq: 100 * R.etaEq,
+      oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
+      iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre
+    };
+    const S = {
+      '914': { t: I.oxide, T: 25 }, '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
+      '933': { t: R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C, T: R.Trz, M: 100 * R.M, C: 100 * R.mRZ.C / (R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C) },
+      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M)),
+      '951': { t: R.hbDust, T: R.Tprod }, '952': Object.assign({ t: R.hbi, T: 100 }, R.prodComp(R.Mp)),
+      '953': { t: R.bsgDust, T: R.Tprod }, '955': { t: R.fines, T: 70 },
+      '956': Object.assign({ t: R.hdri, T: R.Tprod - 30 }, R.prodComp(R.Mp))
+    };
+    // alarms vs balance maxima & operating guidance
+    const A = R.warn.slice();
+    const chk = (cond, lvl, msg) => { if (cond) A.push({ lvl, msg }); };
+    chk(R.infeasible, 'alarm', 'Process gas demand exceeds available top gas: top gas fuel driven to minimum. Reduce process gas flow (FC on line 112) or raise reducing gas generation.');
+    chk(K.Tb > 1050, 'alarm', `Bustle gas ${K.Tb.toFixed(0)} °C above design max 1050 °C (line 121).`);
+    chk(K.Tb > 1000 && K.Tb <= 1050, 'warn', `Bustle gas ${K.Tb.toFixed(0)} °C: clustering/sticking risk above ~1000 °C.`);
+    chk(I.Tref > 1000, 'alarm', 'Reformed gas temperature above design max 1000 °C (line 116).');
+    chk(K.Tflue > 1175, 'alarm', `Reformer flue gas ${K.Tflue.toFixed(0)} °C above max 1175 °C.`);
+    chk(K.Thr > 1175, 'alarm', 'Heat recovery inlet above 1175 °C.');
+    chk(K.TflueOut > 530, 'alarm', `Flue gas out of heat recovery ${K.TflueOut.toFixed(0)} °C above max 530 °C.`);
+    chk(K.Tair > 700, 'alarm', `Combustion air preheat ${K.Tair.toFixed(0)} °C above max 700 °C (line 405).`);
+    chk(K.TfgPre > 600, 'alarm', `Feed gas preheat ${K.TfgPre.toFixed(0)} °C above max 600 °C (line 115).`);
+    chk(K.TngPre > 415, 'warn', `NG preheat ${K.TngPre.toFixed(0)} °C above max 415 °C (line 309).`);
+    chk(K.Ttop > 800, 'alarm', 'Top gas temperature above design max 800 °C.');
+    chk(K.Ttop < 250, 'warn', `Top gas ${K.Ttop.toFixed(0)} °C is low: risk of poor upper-zone heating.`);
+    chk(K.Tdis > 288, 'alarm', `Compressor discharge ${K.Tdis.toFixed(0)} °C above max 288 °C.`);
+    chk(L['112'].nm3 > 193032, 'warn', 'Process gas to feed mixer above design max 193,032 Nm³/h.');
+    chk(L['114'].nm3 > 234851, 'warn', 'Feed gas above design max 234,851 Nm³/h.');
+    chk(L['105'].nm3 > 229524, 'warn', 'Compressor throughput above design max 229,524 Nm³/h.');
+    chk(L['121'].nm3 > 326181, 'warn', 'Bustle gas above design max 326,181 Nm³/h.');
+    chk(K.airMain > 285000, 'alarm', `Combustion air ${K.airMain.toFixed(0)} Nm³/h exceeds main air blower max 285,000.`);
+    chk(R.xNG > 9961, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 9,961 (line 310).`);
+    chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare (line 142) — reformer heat demand below top-gas fuel supply.`);
+    chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds line 142 max 60,000 Nm³/h.');
+    chk(K.Mprod < 92, 'warn', `Product metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
+    chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
+    chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
+    chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);
+    chk(K.oxRatio < 1.10, 'alarm', `Feed gas (H2O+CO2)/C ratio ${K.oxRatio.toFixed(2)} < 1.10: reformer catalyst carbon-formation risk.`);
+    chk(K.bustleCH4 > 4.5, 'warn', 'Bustle CH4 above ~4.5 %: in-furnace reforming may chill the burden.');
+    chk(I.o2 > 4000, 'alarm', 'O2 injection above design max 4,000 Nm³/h.');
+    chk(I.enrichNG > 10591, 'alarm', 'Enrichment NG above max 10,591 Nm³/h.');
+    chk(I.tzNG > 6563, 'alarm', 'Transition zone NG above max 6,563 Nm³/h.');
+    chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
+    chk(K.Pd > 2.39, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.39 barg.`);
+    return { L, K, S, alarms: A, raw: R };
+  }
+
+  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, util: { Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
+})(typeof module !== 'undefined' ? module.exports : window);
+
+</script>
+<script>
+{
+const E = window.MidrexSim, $ = id => document.getElementById(id);
+const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- inputs ----------
+const G = [
+  ['Burden & furnace', [
+    ['oxide', 'Oxide feed', 't/h', 180, 320, 0.1, 'Line 914 · charge hopper TK-F98, WC-F02'],
+    ['gangue', 'Oxide gangue', 'wt %', 1.5, 6, 0.01, 'Line 914; Fe₂O₃ is the balance'],
+    ['feoOx', 'Oxide FeO', 'wt %', 0, 2, 0.01, 'Line 914'],
+    ['loi', 'Oxide LOI', 'wt %', 0, 4, 0.01, 'Line 914, leaves with top gas'],
+    ['oxLoss', 'Oxide loss to scrubber', '% of feed', 0.5, 3, 0.01, 'Line 915'],
+    ['tzNG', 'Transition zone NG', 'Nm³/h', 0, 6563, 10, 'Line 313 · FV-A82-1…4 (M5-015)'],
+    ['czNG', 'Cooling zone NG', 'Nm³/h', 0, 400, 5, 'Line 317 rapid cooling'],
+    ['upperSeal', 'Upper seal gas', 'Nm³/h', 1000, 3590, 10, 'Line 233 · PDC-D43 to TK-D40'],
+    ['Ptop', 'Furnace top pressure', 'barg', 0.2, 0.6, 0.001, 'Line 101']]],
+  ['Process gas loop', [
+    ['procGas', 'Process gas to feed mixer', 'Nm³/h', 130000, 193032, 100, 'Line 112 (wet basis)'],
+    ['recycle', 'Compressor recycle', 'Nm³/h', 0, 60000, 100, 'Line 108 · TDC-A04 / FV-A58 (inferred)'],
+    ['Tps', 'Process gas leaving scrubber', '°C', 50, 70, 0.1, 'Line 102, sets saturation H₂O'],
+    ['feedNG', 'NG to feed gas mixer', 'Nm³/h', 25000, 42000, 10, 'Line 307 · FC-A22 at MX-A55']]],
+  ['Reformer & combustion', [
+    ['Tref', 'Reformed gas temperature', '°C', 880, 1000, 0.5, 'Line 116 · fuel trim via FC-B06 / PC-B08'],
+    ['flueO2', 'Flue gas O₂ (wet)', 'vol %', 0.5, 4, 0.01, 'Combustion air FC-B07 / PC-B02'],
+    ['auxNG', 'Auxiliary burner NG', 'Nm³/h', 0, 3564, 10, 'Line 311'],
+    ['auxAir', 'Auxiliary air', 'Nm³/h', 0, 50000, 100, 'Line 410 · CP-B20'],
+    ['Tamb', 'Ambient air', '°C', 10, 48, 0.5, 'Line 400']]],
+  ['Bustle gas', [
+    ['enrichNG', 'Enrichment NG', 'Nm³/h', 0, 10591, 10, 'Line 312 · AV-A32 (AC-A32 on reformed gas)'],
+    ['o2', 'Oxygen injection', 'Nm³/h', 0, 4000, 5, 'Line 493 · PC-A34 (M5-119)']]],
+  ['Heat recovery & stack', [
+    ['hrSP', 'Heat recovery inlet limit', '°C', 1000, 1175, 1, 'TC-C02-1 → dilution air TV-C02-1'],
+    ['sealFlue', 'Flue gas to seal gas system', 'Nm³/h', 5000, 22504, 10, 'Line 220'],
+    ['ejAir', 'Ejector stack air', 'Nm³/h', 250000, 538692, 500, 'Line 431 · CP-C11']]],
+  ['Water circuits', [
+    ['Tsw', 'Sea water supply', '°C', 20, 38, 0.1, 'Line 557'],
+    ['swPW', 'Sea water to process water HX', 'm³/h', 5000, 12000, 10, 'Line 538 · HE-E44'],
+    ['swMCW', 'Sea water to MCW HX', 'm³/h', 500, 1002, 5, 'Line 595']]],
+  ['Product', [
+    ['hdri', 'HDRI to EAF', 't/h', 0, 200, 0.5, 'Line 956 · FD-J66'],
+    ['reox', 'Metallization loss after discharge', '% points', 0, 3, 0.05, 'Lines 952/956 vs 950']]]
+];
+const DEF = E.DEFAULTS, META = {};
+G.forEach(([, fs]) => fs.forEach(f => META[f[0]] = f));
+let inp = Object.assign({}, DEF);
+try { const h = window.claude?.hot?.data; if (h && h.inp) Object.assign(inp, h.inp); } catch (e) {}
+const hist = [];
+const dec = s => (String(s).split('.')[1] || '').length;
+
+$('ctl').innerHTML = G.map(([g, fs], i) => `<details ${i < 3 ? 'open' : ''}><summary>${g}</summary>` + fs.map(([id, lab, u, mn, mx, st, tag]) =>
+  `<div class="f" id="w_${id}"><label for="n_${id}"><span>${lab}</span><em>${u}</em></label>
+  <div class="row"><input type="range" id="r_${id}" min="${mn}" max="${mx}" step="${st}" aria-label="${lab}"><input type="number" id="n_${id}" min="${mn}" max="${mx}" step="${st}"></div>
+  <small>${tag} · design ${fmt(DEF[id], dec(st))}</small></div>`).join('') + '</details>').join('');
+
+function syncCtl() {
+  for (const id in META) { const st = META[id][5]; $('r_' + id).value = inp[id]; $('n_' + id).value = (+inp[id]).toFixed(dec(st)); $('w_' + id).classList.toggle('chg', Math.abs(inp[id] - DEF[id]) > 1e-9); }
+}
+let tmr = null;
+function setVal(id, v, push = true) {
+  const [, , , mn, mx] = META[id]; v = Math.min(mx, Math.max(mn, +v)); if (!isFinite(v)) return;
+  if (push) hist.push(Object.assign({}, inp));
+  inp[id] = v; syncCtl(); clearTimeout(tmr); tmr = setTimeout(run, 30);
+}
+for (const id in META) {
+  let started = false;
+  $('r_' + id).addEventListener('pointerdown', () => { hist.push(Object.assign({}, inp)); started = true; });
+  $('r_' + id).addEventListener('input', e => setVal(id, e.target.value, !started));
+  $('r_' + id).addEventListener('change', () => { started = false; });
+  $('n_' + id).addEventListener('change', e => setVal(id, e.target.value));
+}
+
+// ---------- scenarios ----------
+const SC = [
+  ['Design case (Rev C)', {}],
+  ['Production +10 %', { oxide: 300.7, procGas: 192300, feedNG: 40630, o2: 1600, tzNG: 3900 }],
+  ['Turndown to 80 %', { oxide: 218.7, procGas: 140000, feedNG: 29550, enrichNG: 3800, tzNG: 2900, o2: 900, hdri: 80 }],
+  ['Maximum O₂ injection', { o2: 4000 }],
+  ['High carbon product', { tzNG: 5500, enrichNG: 6500 }],
+  ['Hot summer day', { Tsw: 37, Tamb: 46 }],
+  ['Feed NG −10 %', { feedNG: 33242 }],
+  ['All product to HBI', { hdri: 0 }],
+  ['Lower grade oxide (4 % gangue)', { gangue: 4.0 }]
+];
+$('scen').innerHTML += SC.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
+$('scen').addEventListener('change', e => { const s = SC[+e.target.value]; if (!s) return; hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF, s[1]); syncCtl(); run(); e.target.value = ''; });
+$('reset').addEventListener('click', () => { hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF); syncCtl(); run(); });
+$('undo').addEventListener('click', () => { if (!hist.length) return; inp = hist.pop(); syncCtl(); run(); });
+let ref = E.simulate(DEF), refName = 'design';
+$('pin').addEventListener('click', () => { ref = E.simulate(inp); refName = 'pinned case'; $('pin').textContent = 'Pinned ✓'; setTimeout(() => $('pin').textContent = 'Pin as reference', 1500); run(); });
+
+// ---------- design reference values (PDF) ----------
+const PD = {
+  '101': [316992, 379, 0.388, { CO: 19.55, CO2: 15.32, H2: 34.68, H2O: 25.84, CH4: 1.36, N2: 3.25 }, 'Top gas'],
+  '102': [174816, 63, 0.300, { CO: 21.68, CO2: 16.99, H2: 38.47, H2O: 17.75, CH4: 1.51, N2: 3.60 }, 'Process gas to compressor'],
+  '103': [209827, 73, 0.285, null, 'Compressor suction (incl. recycle)'],
+  '105': [209827, 172, 1.913, null, 'Compressor discharge'],
+  '108': [35011, 172, 1.913, null, 'Compressor recycle'],
+  '112': [174816, 172, 1.898, null, 'Process gas to feed gas mixer'],
+  '307': [36936, 25, 2.046, null, 'NG (HHRU product) to feed gas mixer'],
+  '114': [211752, 138, 1.896, { CO: 17.90, CO2: 14.20, H2: 31.75, H2O: 14.65, CH4: 16.29, N2: 3.67 }, 'Feed gas to preheaters'],
+  '115': [211752, 556, 1.839, null, 'Feed gas to reformer'],
+  '116': [288303, 920, 1.592, { CO: 34.49, CO2: 2.36, H2: 53.48, H2O: 5.55, CH4: 1.42, N2: 2.70 }, 'Reformed gas'],
+  '309': [8369, 382, 3.067, null, 'Preheated NG (enrichment + TZ)'],
+  '312': [4781, 382, 3.067, null, 'Enrichment NG'],
+  '493': [1115, 39, 3.067, null, 'Oxygen to reformed gas mixer'],
+  '121': [293260, 930, 1.587, { CO: 33.66, CO2: 2.61, H2: 52.18, H2O: 5.89, CH4: 2.76, N2: 2.74 }, 'Bustle gas'],
+  '313': [3588, 382, 3.067, null, 'Transition zone NG'],
+  '317': [0, 25, 3.1, null, 'Cooling zone NG'],
+  '233': [2608, 42, 0.393, null, 'Upper seal gas'],
+  '141': [96751, 40, 0.300, { CO: 24.88, CO2: 19.49, H2: 44.13, H2O: 5.63, CH4: 1.74, N2: 4.13 }, 'Top gas fuel'],
+  '142': [0, 40, 0.300, null, 'Top gas fuel to flare'],
+  '310': [3874, 25, 0.273, null, 'NG to top gas fuel'],
+  '144': [100625, 39, 0.104, { CO: 23.92, CO2: 18.78, H2: 42.43, H2O: 5.41, CH4: 4.95, N2: 4.12 }, 'Fuel gas to main burners'],
+  '311': [540, 25, 0.003, null, 'NG to auxiliary burners'],
+  '403': [251182, 42, 0.124, null, 'Main air to 1st preheat'],
+  '404': [251182, 251, 0.110, null, 'Main air to 2nd preheat'],
+  '405': [251182, 648, 0.059, null, 'Combustion air to main burners'],
+  '410': [6489, 28, -0.005, null, 'Auxiliary air'],
+  'FLUE': [null, 1150, -0.003, { CO2: 15.22, H2O: 23.28, N2: 60.08, O2: 1.42 }, 'Flue gas leaving reformer box (calc)'],
+  '220': [13054, 1150, -0.003, null, 'Flue gas to seal gas system'],
+  'HRIN': [311334, 1125, -0.003, null, 'Flue gas into heat recovery'],
+  'HROUT': [311334, 408, -0.008, null, 'Flue gas out of heat recovery'],
+  '431': [515859, 34, 0.096, null, 'Ejector stack air'],
+  '209': [827193, 175, 0, { CO2: 5.73, H2O: 12.44, N2: 68.98, O2: 12.85 }, 'Exhaust from ejector stack']
+};
+const PDS = {
+  '914': [273.4, 25, null, null, 'Oxide to charge hopper'], '915': [4.0, 379, null, null, 'Oxide loss to top gas scrubber'],
+  '931': [265.4, 379, null, null, 'Oxide to reduction zone'], '933': [192.7, 850, 94.0, 0.70, 'Product from reduction zone'],
+  '950': [194.3, 700, 94.0, 1.50, 'Product out of furnace'], '953': [3.7, 700, null, null, 'Loss to BSG dust collection'],
+  '956': [100.0, 670, 93.0, 1.50, 'HDRI to EAF'], '951': [1.3, 700, null, null, 'Loss to hot briquette dust collection'],
+  '955': [1.8, 70, null, null, 'HBI fines'], '952': [87.5, 100, 93.0, 1.50, 'Cold briquettes (HBI)']
+};
+
+// ---------- KPI strip ----------
+const KP = [
+  ['product', 'Product, t/h', 1, 1], ['Mprod', 'Metallization, %', 2, 1], ['Cprod', 'Carbon, %', 2, 0],
+  ['ngGcalt', 'NG, Gcal/t (LHV)', 3, -1], ['kWht', 'Power, kWh/t', 1, -1], ['Tb', 'Bustle gas, °C', 0, 0],
+  ['Ttop', 'Top gas, °C', 0, 0], ['quality', 'Bustle quality', 2, 1]
+];
+function dcls(d, s) { return !s || Math.abs(d) < 1e-9 ? '' : (d * s > 0 ? 'up' : 'dn'); }
+function kpis(r) {
+  $('kpis').innerHTML = KP.map(([k, lab, d, s]) => { const v = r.K[k], dv = v - ref.K[k];
+    const bad = (k === 'Mprod' && v < 92) || (k === 'Tb' && v > 1000) || (k === 'Cprod' && (v < 1 || v > 3));
+    return `<div class="k${bad ? ' bad' : ''}"><span>${lab}</span><b>${fmt(v, d)}<i class="${dcls(dv, s)}">${Math.abs(dv) < 0.5 * 10 ** -d ? '' : (dv > 0 ? '+' : '') + fmt(dv, d)}</i></b></div>`; }).join('');
+}
+
+// ---------- flowsheet ----------
+function lbl(x, y, a, lines) { return `<g transform="translate(${x},${y})">` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
+const F = (n) => fmt(n / 1000, 1) + 'k Nm³/h';
+function sheet(r) {
+  const L = r.L, K = r.K, R = r.raw;
+  $('f_M').textContent = `M ${fmt(K.Mfurn, 1)} %`;
+  $('f_C').textContent = `C ${fmt(K.Cprod, 2)} %`;
+  $('f_q').textContent = `${fmt(K.bustleNm3t, 0)} Nm³/t bustle`;
+  $('f_r').textContent = `pinch capacity ${fmt(K.rCap, 2)}`;
+  $('r_d').textContent = `${fmt(K.refDuty, 1)} Gcal/h absorbed`;
+  $('r_s').textContent = `CH₄ slip ${fmt(K.refCH4, 2)} % · conv ${fmt(K.refConv, 1)} %`;
+  $('r_f').textContent = `flue ${fmt(K.Tflue, 0)} °C · (H₂O+CO₂)/C ${fmt(K.oxRatio, 2)}`;
+  const hb = [['Hot air', 'HE-B05', R.e1, `air → ${fmt(K.Tair, 0)} °C`], ['Hot feed gas', 'HE-A65', R.e2, `→ ${fmt(K.TfgPre, 0)} °C`], ['Cold feed gas', 'HE-A61', R.e3, `→ ${fmt(R.e3.Tco, 0)} °C`], ['NG', 'HE-A62', R.e4, `→ ${fmt(K.TngPre, 0)} °C`], ['Cold air', 'HE-B04', R.e5, `→ ${fmt(R.e5.Tco, 0)} °C`]];
+  $('hrb').innerHTML = hb.map(([n, t, e, s], i) => { const x = 610 + i * 94;
+    return `<rect x="${x}" y="122" width="86" height="66" rx="3" fill="${i < 1 || i == 4 ? 'light-dark(#ececea,#26292c)' : 'light-dark(#e6eef1,#1f2a30)'}" stroke="var(--rule)"/>
+    <text class="tg" x="${x + 43}" y="138" text-anchor="middle">${t}</text><text class="vs" x="${x + 43}" y="156" text-anchor="middle" style="font-size:12px;fill:var(--ink)">${n}</text>
+    <text class="v" x="${x + 43}" y="176" text-anchor="middle" style="font-size:12.5px">${s}</text>`; }).join('') +
+    '';
+  const fl = [];
+  fl.push(lbl(155, 18, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`]));
+  fl.push(lbl(205, 84, 'start', [`${F(L['101'].nm3)}`, `${fmt(K.Ttop, 0)} °C`]));
+  fl.push(lbl(378, 98, 'start', [F(L['102'].nm3)]));
+  fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`]));
+  fl.push(lbl(470, 30, 'middle', [`recycle ${fmt(inp.recycle / 1000, 1)}k`]));
+  fl.push(lbl(610, 18, 'start', [`NG ${F(inp.feedNG)}`]));
+  fl.push(lbl(630, 72, 'start', [`Feed gas ${F(L['114'].nm3)} · CH₄ ${fmt(L['114'].pct.CH4, 1)} %`]));
+  fl.push(lbl(750, 222, 'start', [`${fmt(K.TfgPre, 0)} °C to tubes`]));
+  fl.push(lbl(604, 226, 'end', [`flue ${F(L['FLUE'].nm3)}`]));
+  fl.push(lbl(452, 376, 'start', [`${F(L['116'].nm3)}`, `${fmt(inp.Tref, 0)} °C`]));
+  fl.push(lbl(203, 474, 'start', [`Bustle ${F(L['121'].nm3)}`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `CH₄ ${fmt(K.bustleCH4, 2)} %`]));
+  fl.push(lbl(435, 486, 'start', [`Enrich NG ${fmt(inp.enrichNG, 0)} · O₂ ${fmt(inp.o2, 0)}`]));
+  fl.push(lbl(345, 250, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : '']));
+  fl.push(lbl(510, 578, 'start', [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`]));
+  fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C`]));
+  fl.push(lbl(1100, 520, 'end', [`${fmt(K.Wblow / 1000, 2)} MW`]));
+  fl.push(lbl(945, 98, 'start', [`NG ${fmt(L['309'].nm3, 0)}`]));
+  fl.push(lbl(945, 222, 'start', [`${fmt(K.TngPre, 0)} °C to bustle/TZ`]));
+  fl.push(lbl(1092, 260, 'end', [`flue out ${fmt(K.TflueOut, 0)} °C`]));
+  fl.push(lbl(1134, 18, 'middle', [`stack ${fmt(K.Tstack, 0)} °C`]));
+  fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`]));
+  fl.push(lbl(62, 596, 'start', [`HDRI ${fmt(K.hdri, 1)} t/h`]));
+  fl.push(lbl(138, 492, 'end', [`${fmt(K.disch, 1)} t/h`, `${fmt(K.Tprod, 0)} °C`]));
+  fl.push(lbl(276, 545, 'start', [`HBI ${fmt(K.hbi, 1)} t/h`]));
+  fl.push(lbl(292, 238, 'end', [`${fmt(K.condensate, 1)} m³/h`, 'condensed']));
+  $('lbl').innerHTML = fl.join('');
+}
+
+// ---------- tables ----------
+const SPS = ['CO', 'CO2', 'H2', 'H2O', 'CH4', 'N2', 'O2'];
+const sub = s => s.replace(/(\d)/g, '<sub>$1</sub>');
+function dlt(v, p, d) { if (p == null || v == null || !isFinite(v)) return '<td></td>'; const dv = v - p; return `<td class="d">${Math.abs(dv) < 0.5 * 10 ** -d ? '0' : (dv > 0 ? '+' : '') + fmt(dv, d)}</td>`; }
+let csv = '';
+function tables(r) {
+  const L = r.L;
+  let h = `<thead><tr><th>Line</th><th class="l">Stream</th><th>Nm³/h</th><th>PDF</th><th>Δ</th><th>°C</th><th>PDF</th><th>barg</th>${SPS.map(s => `<th>${sub(s)} %</th>`).join('')}<th>LHV kcal/Nm³</th><th>vs ${refName}</th></tr></thead><tbody>`;
+  const rows = [['Gas loop', ['101', '102', '103', '105', '108', '112', '307', '114', '115', '116', '309', '312', '493', '121', '313', '317', '233']], ['Reformer fuel & air', ['141', '142', '310', '144', '311', '403', '404', '405', '410']], ['Flue gas & stack', ['FLUE', '220', 'HRIN', 'HROUT', '431', '209']]];
+  csv = ['Line,Stream,Nm3/h,PDF Nm3/h,T C,PDF T C,P barg,' + SPS.join(',') + ',LHV kcal/Nm3'];
+  for (const [sec, ls] of rows) {
+    h += `<tr class="sec"><td colspan="${11 + SPS.length}">${sec}</td></tr>`;
+    for (const l of ls) { const x = L[l], p = PD[l] || [], rf = ref.L[l];
+      h += `<tr><td>${{ FLUE: '–', HRIN: '203/204', HROUT: '207' }[l] || l}</td><td class="l">${p[4] || ''}</td><td>${fmt(x.nm3)}</td><td>${p[0] == null ? 'calc' : fmt(p[0])}</td>${dlt(x.nm3, p[0], 0)}<td>${fmt(x.T, 0)}</td><td>${p[1] == null ? '' : fmt(p[1])}</td><td>${fmt(x.P, 3)}</td>` +
+        SPS.map(s => `<td title="${p[3] ? 'PDF ' + p[3][s] : ''}">${x.nm3 > 0 ? fmt(x.pct[s], 2) : ''}</td>`).join('') + `<td>${x.lhv > 0.5 ? fmt(x.lhv) : ''}</td>${dlt(x.nm3, rf && rf.nm3, 0)}</tr>`;
+      if (p[3]) h += `<tr><td></td><td class="l" style="color:var(--mute)">PDF composition</td><td colspan="6"></td>${SPS.map(s => `<td style="color:var(--mute)">${p[3][s] != null ? fmt(p[3][s], 2) : ''}</td>`).join('')}<td colspan="2"></td></tr>`;
+      csv.push([l, p[4] || '', x.nm3.toFixed(0), p[0] ?? '', x.T.toFixed(1), p[1] ?? '', x.P.toFixed(3), ...SPS.map(s => x.pct[s].toFixed(3)), x.lhv.toFixed(0)].join(','));
+    } }
+  $('tg').innerHTML = h + '</tbody>';
+  // solids
+  const S = r.S;
+  let s = `<thead><tr><th>Line</th><th class="l">Stream</th><th>t/h</th><th>PDF</th><th>Δ</th><th>°C</th><th>PDF</th><th>Metal. %</th><th>PDF</th><th>C %</th><th>PDF</th><th>Fe met %</th><th>FeO %</th><th>Fe tot %</th></tr></thead><tbody>`;
+  for (const l of ['914', '915', '931', '933', '950', '953', '956', '951', '955', '952']) { const x = S[l], p = PDS[l];
+    s += `<tr><td>${l}</td><td class="l">${p[4]}</td><td>${fmt(x.t, 1)}</td><td>${fmt(p[0], 1)}</td>${dlt(x.t, p[0], 1)}<td>${fmt(x.T, 0)}</td><td>${fmt(p[1])}</td><td>${x.M != null ? fmt(x.M, 2) : ''}</td><td>${p[2] ?? ''}</td><td>${x.C != null ? fmt(x.C, 2) : ''}</td><td>${p[3] ?? ''}</td><td>${x.Fe != null ? fmt(x.Fe, 2) : ''}</td><td>${x.FeO != null ? fmt(x.FeO, 2) : ''}</td><td>${x.FeT != null ? fmt(x.FeT, 2) : ''}</td></tr>`; }
+  $('ts').innerHTML = s + '</tbody>';
+  // water & utilities
+  const K = r.K;
+  const W = [['Process water', null],
+    ['Water condensed from top gas', 'm³/h', K.condensate, 36.5, '101 → 102/141'],
+    ['Top gas scrubber heat to water', 'Gcal/h', K.Qscrub, null, 'SR-A45'],
+    ['Cold process water supply', '°C', K.Tpc, 35, '582'],
+    ['Hot process water (calc)', '°C', K.TpwHot, 67, '588/608'],
+    ['Top gas fuel leaving fuel-side scrubber', '°C', K.Tfs, 40, '141'],
+    ['Industrial make-up water', 'm³/h', K.makeup, 46.9, '626'],
+    ['Solids to settling ponds', 't/h', K.solidsPonds, 3.225, '604'],
+    ['Sea water', null],
+    ['Sea water out of process water HX', '°C', K.TswOutPW, 41, '543'],
+    ['Machinery cooling water supply', '°C', K.Tmcws, 39, '702'],
+    ['Machinery cooling water return', '°C', K.Tmcwr, 48, '701'],
+    ['Sea water out of MCW HX', '°C', K.TswOutMCW, 43, '596'],
+    ['MCW heat load', 'Gcal/h', K.Qmcw, 5.42, '701/702'],
+    ['Power, major machines', null],
+    ['Process gas compressors', 'kW', K.Wcomp, null, 'CP-A57/A58'],
+    ['Main air blower', 'kW', K.Wblow, null, 'CP-B01'],
+    ['Ejector stack fan', 'kW', K.Wej, null, 'CP-C11'],
+    ['Specific power (these machines)', 'kWh/t', K.kWht, null, ''],
+    ['Compressor pressure ratio', '–', K.PR, 2.25, '103 → 105'],
+    ['Specific consumptions', null],
+    ['Total NG to DR plant', 'Nm³/h', K.ngTotal, 49719, '306'],
+    ['NG per tonne product', 'Nm³/t', K.ngNm3t, 265, ''],
+    ['NG energy (LHV)', 'Gcal/t', K.ngGcalt, null, ''],
+    ['NG energy (LHV)', 'GJ/t', K.ngGJt, null, ''],
+    ['Oxygen', 'Nm³/t', K.o2Nm3t, 6, '490'],
+    ['Bustle gas per tonne', 'Nm³/t', K.bustleNm3t, 1564, '121']];
+  let w = `<thead><tr><th class="l">Quantity</th><th>Unit</th><th>Model</th><th>PDF</th><th>Δ</th><th>Line / tag</th></tr></thead><tbody>`;
+  for (const [n, u, v, p, l] of W) { if (u == null) { w += `<tr class="sec"><td colspan="6">${n}</td></tr>`; continue; } const d = Math.abs(v) < 20 ? 2 : 0;
+    w += `<tr><td class="l">${n}</td><td>${u}</td><td>${fmt(v, d)}</td><td>${p == null ? '' : fmt(p, d)}</td>${dlt(v, p, d)}<td>${l}</td></tr>`; }
+  $('tw').innerHTML = w + '</tbody>';
+  // energy bars
+  const R = r.raw, g = x => x / 4.1868e6;
+  const eb = [['Reformer duty (absorbed)', g(R.ref.duty), 0], ['Hot air preheater HE-B05', g(R.e1.Q), 0], ['Hot feed gas preheater HE-A65', g(R.e2.Q), 0], ['Cold feed gas preheater HE-A61', g(R.e3.Q), 0], ['NG preheater HE-A62', g(R.e4.Q), 0], ['Cold air preheater HE-B04', g(R.e5.Q), 0], ['Top gas scrubber to water', K.Qscrub, 1], ['Machinery cooling water', K.Qmcw, 1]];
+  const mx = Math.max(...eb.map(e => e[1]));
+  $('te').innerHTML = '<h2>Heat duties, Gcal/h</h2><p>Heat recovery duties follow the flue gas path from the reformer to the ejector stack.</p>' + eb.map(([n, v, c]) => `<div class="ebar${c ? ' cool' : ''}"><span>${n}</span><div style="width:${100 * v / mx}%"></div><b>${fmt(v, 1)}</b></div>`).join('') +
+    `<h2 style="margin-top:24px">Fuel side</h2><div class="ebar"><span>Top gas fuel LHV</span><div style="width:${100 - K.fuelFromNG}%"></div><b>${fmt(100 - K.fuelFromNG, 1)} %</b></div><div class="ebar cool"><span>NG trim LHV</span><div style="width:${K.fuelFromNG}%"></div><b>${fmt(K.fuelFromNG, 1)} %</b></div>`;
+}
+
+// ---------- alarms ----------
+function alarms(r) {
+  const a = r.alarms;
+  $('al').innerHTML = a.length ? a.map(x => `<div class="${x.lvl}">${esc(x.msg)}</div>`).join('') : `<div class="okm">All monitored values within design limits and operating guidance.</div>`;
+}
+
+// ---------- run ----------
+function run() {
+  const t = performance.now(); let r;
+  try { r = E.simulate(inp); } catch (e) { $('stat').textContent = 'Solver error: ' + e.message; return; }
+  window.claude?.hot?.snapshot?.(() => ({ inp }));
+  $('stat').textContent = `Balance converged in ${r.K.iter + 1} passes, ${fmt(performance.now() - t, 0)} ms. Deltas vs ${refName}.`;
+  kpis(r); sheet(r); tables(r); alarms(r); last = r;
+}
+let last = null;
+
+// tabs
+document.querySelectorAll('#tabs nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#tabs nav button').forEach(x => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p)); if (b.dataset.p === 'sw') sweep(); }));
+$('cpy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv.join('\n')); $('cpym').textContent = 'Copied.'; } catch (e) { $('cpym').textContent = 'Clipboard blocked here; select the table and copy instead.'; } });
+
+// ---------- sweep ----------
+const YS = [['Mprod', 'Product metallization, %', 2], ['Cprod', 'Product carbon, %', 2], ['product', 'Production, t/h', 1], ['ngGcalt', 'NG, Gcal/t LHV', 3], ['Tb', 'Bustle gas, °C', 0], ['Ttop', 'Top gas, °C', 0], ['ngFuel', 'NG to top gas fuel, Nm³/h', 0], ['flare', 'Top gas to flare, Nm³/h', 0], ['refCH4', 'Reformed gas CH₄, %', 2], ['quality', 'Bustle quality', 2], ['Tair', 'Combustion air preheat, °C', 0], ['TflueOut', 'Flue out of heat recovery, °C', 0], ['kWht', 'Power, kWh/t', 1], ['Tpc', 'Cold process water, °C', 1]];
+$('swx').innerHTML = Object.values(META).map(m => `<option value="${m[0]}">${m[1]} (${m[2]})</option>`).join('');
+$('swy').innerHTML = YS.map(y => `<option value="${y[0]}">${y[1]}</option>`).join('');
+$('swx').value = 'o2'; $('swy').value = 'Mprod';
+$('swgo').addEventListener('click', sweep);
+let swd = null;
+function sweep() {
+  const x = $('swx').value, y = $('swy').value, m = META[x], pts = [];
+  for (let i = 0; i <= 20; i++) { const v = m[3] + (m[4] - m[3]) * i / 20; const r = E.simulate(Object.assign({}, inp, { [x]: v })); pts.push([v, r.K[y]]); }
+  swd = { x, y, pts, cur: [inp[x], last.K[y]] }; draw();
+}
+function draw() {
+  if (!swd) return; const svg = $('swc'), W = svg.clientWidth || 600, H = 340, P = { l: 64, r: 16, t: 16, b: 44 };
+  const xs = swd.pts.map(p => p[0]), ys = swd.pts.map(p => p[1]).concat([swd.cur[1]]).filter(isFinite);
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); if (y1 - y0 < 1e-6) { y0 -= 1; y1 += 1; } const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
+  const X = v => P.l + (v - xs[0]) / (xs[xs.length - 1] - xs[0]) * (W - P.l - P.r), Y = v => P.t + (1 - (v - y0) / (y1 - y0)) * (H - P.t - P.b);
+  const yd = YS.find(q => q[0] === swd.y)[2], m = META[swd.x];
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = y0 + (y1 - y0) * i / 4; g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${P.l - 8}" y="${Y(v) + 4}" text-anchor="end" style="font-size:13px;fill:var(--mute)">${fmt(v, yd)}</text>`; }
+  for (let i = 0; i <= 4; i++) { const v = xs[0] + (xs[xs.length - 1] - xs[0]) * i / 4; g += `<text x="${X(v)}" y="${H - 22}" text-anchor="middle" style="font-size:13px;fill:var(--mute)">${fmt(v, dec(m[5]) > 2 ? 2 : dec(m[5]))}</text>`; }
+  g += `<text x="${(W + P.l) / 2}" y="${H - 4}" text-anchor="middle" style="font-size:13px;fill:var(--mute)">${esc(m[1])}, ${esc(m[2])}</text>`;
+  const ok = swd.pts.filter(p => isFinite(p[1]));
+  g += `<polyline fill="none" stroke="var(--gas)" stroke-width="2.5" points="${ok.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}"/>`;
+  g += `<line x1="${X(DEF[swd.x])}" x2="${X(DEF[swd.x])}" y1="${P.t}" y2="${H - P.b}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="${X(DEF[swd.x]) + 4}" y="${P.t + 12}" style="font-size:13px;fill:var(--mute)">design</text>`;
+  g += `<circle cx="${X(swd.cur[0])}" cy="${Y(swd.cur[1])}" r="6" fill="var(--ox)"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+}
+const swro = new ResizeObserver(draw); swro.observe($('swc'));
+
+// ---------- P&ID context & notes ----------
+const KG = [
+  ['Oxide feed', 'TK-F98 furnace charge hopper; W-F02 weight loop', 'M5-001, M5-136'],
+  ['Shaft furnace', 'RF-A01; upper seal leg RF-D40, bottom seal leg RF-D85; burdenfeeders BF-H03/H07/H08', 'M5-001 to 003'],
+  ['Upper seal gas', 'PDC-D43 → PDV-D43 on 250-SG-009 to TK-D40', 'M5-001, M5-069'],
+  ['Transition zone NG', 'FV-A82-1…4 on 150-NG-322/323/324/128 (interlocked), PP-A06 nozzles', 'M5-015'],
+  ['Top gas scrubber', 'SR-A45; recycle pumps PU-E17.1/.2', 'M5-004'],
+  ['Process gas compressors', 'CP-A57 / CP-A58 with mist eliminators SR-A47.1-.3; PC-A03, PC-A11', 'M5-005 to 009'],
+  ['Compressor recycle', 'TDC-A04 → TV-A04 on 500-PRG-014; FC-A58 on 600-PRG-019B (inferred as recycle)', 'M5-006/007'],
+  ['NG to feed gas mixer', 'FC-A22 → FV-A22 on 350-NG-003; MX-A55; direct recycle cooler SR-A55', 'M5-010'],
+  ['Reformer', 'RF-A40, 480 tubes RT-X02 in rows A–F, catalyst CA-X01', 'M5-018, M5-024'],
+  ['Main burner fuel', 'PC-B08 → PV-B08 on top gas fuel 1150-TGF-001; FC-B06 NG on 300-NG-041; MX-B10, SR-B23', 'M5-023, M5-033'],
+  ['Combustion air', 'CP-B01 main air blower; FC-B07, PC-B02', 'M5-030'],
+  ['Auxiliary burners', 'BR-B21 (64 burners, rows 1/3/5/7); CP-B20 auxiliary air blower', 'M5-022, M5-030, M5-032'],
+  ['Enrichment NG', 'AC-A32 on reformed gas analyser AIT-A32 → AV-A32 on 150-NG-022; MX-A44', 'M5-019'],
+  ['Oxygen injection', 'PC-A34-1 → PV-A34-1 on 150-OX-301; TV-A34-4 interlock', 'M5-119'],
+  ['Heat recovery', 'HE-B05 hot air, HE-A65 hot feed gas, HE-A61 cold feed gas, HE-A62 NG, HE-B04 cold air (banks .1 and .2)', 'M5-011, M5-012'],
+  ['Heat recovery inlet temperature', 'TC-C02-1 → TV-C02-1 on dilution air 750-DA-001; MX-C20.1/.2', 'M5-011/012'],
+  ['Ejector stack', 'ST-C10, CP-C11 ejector stack fan', 'M5-031'],
+  ['Product discharge', 'PDC TK-H15.1, hot product distributor TK-H16, discharge legs RF-H16.1-.3', 'M5-034, M5-035'],
+  ['HDRI to EAF', 'Feed screws FD-J64.1/.2, HDRI feed bins TK-J65.1/.2, rotary feeder FD-J66', 'M5-036 to 039, M5-058'],
+  ['HBI', 'Briquette machines BQ-H20.1-.3, quench tanks #1/#2', 'M5-042 to 052'],
+  ['Process water', 'FC-E09, FC-E16, TC-E02 on process water distribution', 'M5-084'],
+  ['Sea water exchangers', 'HE-E44 stages 1 and 2', 'M5-085, M5-086'],
+  ['Machinery cooling water', 'MCW system and distribution', 'M5-094 to 097']];
+$('tk').innerHTML = '<thead><tr><th class="l">Simulator handle / unit</th><th class="l">Tags and loops</th><th class="l">P&amp;ID</th></tr></thead><tbody>' + KG.map(k => `<tr><td class="l">${k[0]}</td><td class="l">${k[1]}</td><td class="l">${k[2]}</td></tr>`).join('') + '</tbody>';
+const NOTES = [
+  'Instant re-balance: every input change re-solves the whole plant by successive substitution on the top gas (tear stream) and the heat-recovery temperatures, typically in 15 to 30 passes.',
+  'Reformer: heavier hydrocarbons reform completely; CH₄ steam reforming and water-gas shift reach equilibrium at the outlet temperature minus a fitted approach (Xu–Froment constants). Duty is the enthalpy change from preheated feed to the outlet.',
+  'Reformer firing: top gas fuel plus an NG trim is burnt to the flue O₂ setpoint. NG trim is solved so that heat release covers reformer duty, box losses and flue sensible heat. If top gas fuel alone exceeds demand, the surplus goes to flare (line 142).',
+  'Bustle gas: enrichment NG and oxygen join the reformed gas. O₂ burns H₂ and CO in proportion to their content; the mixed temperature comes from an adiabatic balance with a fitted mixer loss.',
+  'Shaft furnace: metallization is limited by the FeO/Fe equilibrium at the wüstite pinch (H₂ and CO weighted by bustle gas composition, at bustle temperature), with a kinetic factor fitted to 94 %. Carbon comes from cracking of bustle and transition-zone hydrocarbons; part of the remaining CH₄ reforms in situ. Top gas follows C, H, O and N balances with water-gas shift fitted to the design top gas. Top gas temperature comes from the furnace energy balance.',
+  'Top gas scrubber: process-side and fuel-side outlets are saturated at their exit temperatures; the fuel side runs 5 °C above the cold process water supply, which depends on sea water temperature and flow.',
+  'Compressor: polytropic compression with fitted efficiency; loop pressure drops scale with flow squared (furnace bed with flow to the power 1.8), so discharge pressure and power follow the gas loop.',
+  'Heat recovery: five counterflow exchangers in flue order with UA fitted to the design temperatures and scaled with flow to the power 0.4 on each side. Combustion air, feed gas and NG preheats feed back into the reformer and bustle balances.',
+  'Solids: oxide Fe, oxygen and gangue are tracked by element; the product split uses design loss fractions (BSG dust 1.9 % of discharge, hot briquette dust 1.4 %, HBI fines 2.0 %).',
+  'Water: scrubber heat, condensation, make-up and sea water temperatures use simplified circuit models scaled from the design. Treat them as indicative trends.',
+  'Limits: steady state only, with no dynamics or controller tuning. Calibrated to one design point, so accuracy falls with distance from it. Equipment limits are flagged against the PDF maximum values, not vendor curves.'];
+$('nl').innerHTML = NOTES.map(n => `<li>${n}</li>`).join('');
+const CD = { dT1: 'Reformer CH₄ approach to equilibrium, K', dT2: 'Reformer shift approach, K', bustleLoss: 'Bustle mixer heat loss, kJ/h', botSealUp: 'Bottom seal gas rising into furnace, Nm³/h', phiRef: 'Fraction of residual CH₄ reformed in furnace', Ktop: 'Top gas shift quotient', kMet: 'Metallization kinetic factor', Minf: 'Metallization ceiling', aB: 'Carbon yield from bustle hydrocarbons', aTZ: 'Carbon yield from transition zone NG', aCZ: 'Carbon yield from cooling zone NG', lowLoss: 'Lower cone temperature loss, K', furnLoss: 'Furnace energy closure, kJ/h', rcT: 'Recycle return temperature, °C', etaP: 'Compressor polytropic efficiency', boxLoss: 'Reformer box heat loss, kJ/h', dTbox: 'Flue minus reformed gas temperature at design, K', hrLoss: 'Heat recovery casing loss, kJ/h', UA: 'Heat recovery UA (hot air, hot FG, cold FG, NG, cold air), kJ/h·K', metE: 'Reduction activation energy, J/mol' };
+$('tc').innerHTML = '<thead><tr><th class="l">Constant</th><th class="l">Meaning</th><th>Value</th></tr></thead><tbody>' + Object.keys(CD).map(k => { const v = E.CAL[k]; return `<tr><td class="l"><code>${k}</code></td><td class="l">${CD[k]}</td><td>${Array.isArray(v) ? v.map(x => fmt(x, 0)).join(', ') : fmt(v, Math.abs(v) < 10 ? 3 : 0)}</td></tr>`; }).join('') + '</tbody>';
+
+addEventListener('claude:export', e => { if (last) e.detail.setRows('#tg', csv.slice(1).map(l => { const c = l.split(','); return { Line: c[0], Stream: c[1], 'Nm3/h': c[2], 'T C': c[4] }; })); });
+syncCtl(); run();
+}
+</script>
+</body>
+</html>

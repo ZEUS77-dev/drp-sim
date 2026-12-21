@@ -1,0 +1,529 @@
+/* Shadeed DRP (Midrex) steady-state material & energy balance engine.
+   Instant re-balance: every call re-solves the full plant from inputs.
+   Basis: DWG 3821-P1-20 (gas), -30 (water), -40 (solids), Rev C 2009.
+   Internal units: kmol/h, degC, barg, kJ/h. Nm3 = kmol * 22.414. */
+(function (root) {
+  'use strict';
+  const NM3 = 22.414, R = 8.314, PATM = 1.01325;
+  const SP = ['CO', 'CO2', 'H2', 'H2O', 'CH4', 'N2', 'O2', 'C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14'];
+  const HC = { CH4: 1, C2H6: 2, C3H8: 3, C4H10: 4, C5H12: 5, C6H14: 6 };
+  // Smith-Van Ness cp/R = A + B T + C T^2 + D/T^2 (T in K)
+  const CP = {
+    CO: [3.376, 0.557e-3, 0, -0.031e5], CO2: [5.457, 1.045e-3, 0, -1.157e5], H2: [3.249, 0.422e-3, 0, 0.083e5],
+    H2O: [3.470, 1.450e-3, 0, 0.121e5], N2: [3.280, 0.593e-3, 0, 0.040e5], O2: [3.639, 0.506e-3, 0, -0.227e5],
+    CH4: [1.702, 9.081e-3, -2.164e-6, 0], C2H6: [1.131, 19.225e-3, -5.561e-6, 0], C3H8: [1.213, 28.785e-3, -8.824e-6, 0],
+    C4H10: [1.935, 36.915e-3, -11.402e-6, 0], C5H12: [2.464, 45.351e-3, -14.111e-6, 0], C6H14: [3.025, 53.722e-3, -16.791e-6, 0]
+  };
+  const HF = { CO: -110530, CO2: -393510, H2: 0, H2O: -241820, N2: 0, O2: 0, CH4: -74520, C2H6: -83820, C3H8: -104680, C4H10: -125790, C5H12: -146760, C6H14: -166920 }; // kJ/kmol
+  const LHV = { CO: 282990, H2: 241820, CH4: 802300, C2H6: 1428600, C3H8: 2043100, C4H10: 2657300, C5H12: 3244900, C6H14: 3855100 }; // kJ/kmol
+  const ATOMS = {
+    CO: { C: 1, O: 1 }, CO2: { C: 1, O: 2 }, H2: { H: 2 }, H2O: { H: 2, O: 1 }, N2: { N: 2 }, O2: { O: 2 },
+    CH4: { C: 1, H: 4 }, C2H6: { C: 2, H: 6 }, C3H8: { C: 3, H: 8 }, C4H10: { C: 4, H: 10 }, C5H12: { C: 5, H: 12 }, C6H14: { C: 6, H: 14 }
+  };
+  const MW = { CO: 28.01, CO2: 44.01, H2: 2.016, H2O: 18.015, N2: 28.013, O2: 31.999, CH4: 16.043, C2H6: 30.07, C3H8: 44.097, C4H10: 58.12, C5H12: 72.15, C6H14: 86.18 };
+  // compositions (vol %)
+  const COMP = {
+    ngRaw: { CO2: 1, CH4: 85, N2: 4, C2H6: 5.4, C3H8: 3.0, C4H10: 0.9, C5H12: 0.4, C6H14: 0.3 },
+    ngFeed: { CO2: 1, CH4: 86.2, N2: 4, C2H6: 6.0, C3H8: 2.0, C4H10: 0.7, C5H12: 0.08, C6H14: 0.02 },
+    air: { H2O: 5.90, N2: 74.35, O2: 19.75 },
+    o2: { O2: 99.5, N2: 0.5 },
+    wetSeal: { CO2: 19.0, H2O: 4.21, N2: 75.01, O2: 1.77 },
+    drySeal: { CO2: 19.75, H2O: 0.46, N2: 77.95, O2: 1.84 }
+  };
+  // solids: kJ/kg K mean cp; Hf kJ/kg
+  const SOL = { Fe2O3: { cp: 0.90, hf: -824200 / 159.69, mw: 159.69 }, FeO: { cp: 0.80, hf: -272000 / 71.85, mw: 71.85 }, Fe: { cp: 0.70, hf: 0, mw: 55.845 }, C: { cp: 1.50, hf: 25100 / 12.011, mw: 12.011 }, G: { cp: 1.00, hf: 0, mw: 60 } };
+
+  // ---------- thermo helpers ----------
+  function hs(sp, T) { const c = CP[sp], T1 = T + 273.15, T0 = 298.15; return R * (c[0] * (T1 - T0) + c[1] / 2 * (T1 * T1 - T0 * T0) + c[2] / 3 * (T1 ** 3 - T0 ** 3) - c[3] * (1 / T1 - 1 / T0)); }
+  function cpi(sp, T) { const c = CP[sp], T1 = T + 273.15; return R * (c[0] + c[1] * T1 + c[2] * T1 * T1 + c[3] / (T1 * T1)); }
+  const mk = (n, T, P) => ({ n: Object.assign({}, n), T, P });
+  function tot(n) { let s = 0; for (const k in n) s += n[k]; return s; }
+  function add(...ns) { const o = {}; for (const n of ns) for (const k in n) o[k] = (o[k] || 0) + n[k]; return o; }
+  function scale(n, f) { const o = {}; for (const k in n) o[k] = n[k] * f; return o; }
+  function fromNm3(comp, nm3) { const o = {}, s = tot(comp); for (const k in comp) o[k] = nm3 / NM3 * comp[k] / s; return o; }
+  function Hstream(n, T) { let h = 0; for (const k in n) if (n[k]) h += n[k] * (HF[k] + hs(k, T)); return h; }
+  function Hsens(n, T) { let h = 0; for (const k in n) if (n[k]) h += n[k] * hs(k, T); return h; }
+  function cpMix(n, T) { let c = 0; for (const k in n) if (n[k]) c += n[k] * cpi(k, T); return c; }
+  function TfromH(n, H, Tg) { let T = Tg == null ? 300 : Tg; for (let i = 0; i < 40; i++) { const f = Hstream(n, T) - H; const d = cpMix(n, T); const dT = f / d; T -= dT; if (Math.abs(dT) < 1e-4) break; } return T; }
+  function atoms(n) { const a = { C: 0, H: 0, O: 0, N: 0 }; for (const k in n) { const at = ATOMS[k]; for (const e in at) a[e] += at[e] * n[k]; } return a; }
+  function pct(n) { const s = tot(n), o = {}; for (const k of SP) o[k] = s > 0 ? 100 * (n[k] || 0) / s : 0; return o; }
+  function lhvMix(n) { let h = 0; for (const k in n) if (LHV[k]) h += n[k] * LHV[k]; return h; } // kJ/h
+  function mwMix(n) { let m = 0; for (const k in n) m += n[k] * MW[k]; return m / tot(n); }
+  function psat(T) { return Math.pow(10, 8.07131 - 1730.63 / (233.426 + T)) / 750.062; } // bar
+  function hSol(m, T) { let h = 0; for (const k in m) h += m[k] * 1000 * (SOL[k].hf + SOL[k].cp * (T - 25)); return h; } // m in t/h -> kJ/h
+  function cpSol(m) { let c = 0; for (const k in m) c += m[k] * 1000 * SOL[k].cp; return c; }
+  const lnK1 = TK => 30.114 - 26830 / TK;          // CH4 + H2O = CO + 3H2 (bar^2)
+  const lnK2 = TK => 4400 / TK - 4.036;            // CO + H2O = CO2 + H2
+  const etaCO = TK => { const K = Math.pow(10, 688 / TK - 0.90); return K / (1 + K); };
+  const etaH2 = TK => { const K = Math.pow(10, -827 / TK + 0.468); return K / (1 + K); };
+
+  // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
+  const CAL = {
+    dT1: 74.4997,
+    dT2: -20.6803,
+    bustleLoss: 11304500,
+    botSealUp: 273.329,
+    phiRef: 0.463392,
+    Ktop: 1.06586,
+    furnLoss: -19470400,
+    kMet: 2.46707,
+    Minf: 0.995,
+    aB: 0.27,
+    aTZ: 0.718,
+    aCZ: 0.6,
+    dTrz: 80,
+    lowLoss: 43.5484,
+    rcT: 122.355,
+    etaP: 0.824267,
+    boxLoss: 56640200,
+    dTbox: 230,
+    dTflue: 25,
+    UA: [255195, 244922, 160927, 19467.9, 199532],
+    hrLoss: 10278800,
+    TmidFG: 330,
+    dPscrub: 0.088,
+    dPme: 0.015,
+    dPfurn: 1.145,
+    dPbo: 0.054,
+    dPref: 0.247,
+    dPpre: 0.057,
+    dPmix: 0.017,
+    pwOther: 54659000,
+    mcwBase: 21352100,
+    mkOther: 64.97,
+    metE: 60000,
+    QrefD: 559876000,
+    QpwD: 295169000,
+    QmcwD: 22694800
+  };
+
+  const DEFAULTS = {
+    oxide: 273.4, feoOx: 0.28, gangue: 2.97, loi: 1.42, oxLoss: 1.463,
+    tzNG: 3588, czNG: 0, upperSeal: 2608,
+    procGas: 174816, recycle: 35011, Tps: 63, Ptop: 0.388,
+    feedNG: 36936, Tref: 920, enrichNG: 4781, o2: 1115,
+    flueO2: 1.42, auxNG: 540, auxAir: 6489, Tamb: 28, hrSP: 1150, ejAir: 515859, sealFlue: 13054,
+    Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
+    hdri: 100, reox: 1.0
+  };
+
+  // ---------- unit models ----------
+  function reformer(feed, Tout, Pout, cal) {
+    const n = Object.assign({}, feed.n);
+    // heavies reform completely: CnH2n+2 + n H2O -> n CO + (2n+1) H2
+    for (const k of ['C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14']) {
+      const v = n[k] || 0, c = HC[k]; if (!v) continue;
+      n.H2O = (n.H2O || 0) - c * v; n.CO = (n.CO || 0) + c * v; n.H2 = (n.H2 || 0) + (2 * c + 1) * v; n[k] = 0;
+    }
+    const c0 = n.CH4 || 0, w0 = n.H2O || 0, o0 = n.CO || 0, h0 = n.H2 || 0, d0 = n.CO2 || 0;
+    const other = tot(n) - c0 - w0 - o0 - h0 - d0;
+    const P = Pout + PATM, T1 = Tout + 273.15 - cal.dT1, T2 = Tout + 273.15 - cal.dT2;
+    const st = (x1, x2) => ({ CH4: c0 - x1, H2O: w0 - x1 - x2, CO: o0 + x1 - x2, H2: h0 + 3 * x1 + x2, CO2: d0 + x2 });
+    const F = (x1, x2) => { const s = st(x1, x2); const N = c0 + w0 + o0 + h0 + d0 + 2 * x1 + other;
+      return [Math.log(s.CO * s.H2 ** 3 / (s.CH4 * s.H2O)) + 2 * Math.log(P / N) - lnK1(T1), Math.log(s.CO2 * s.H2 / (s.CO * s.H2O)) - lnK2(T2)]; };
+    const ok = (x1, x2) => { const s = st(x1, x2); return s.CH4 > 1e-9 && s.H2O > 1e-9 && s.CO > 1e-9 && s.CO2 > 1e-9; };
+    // nested bisection: inner WGS extent x2 for given x1, outer SMR extent x1 (both monotone)
+    const solveX2 = x1 => { let lo = -(d0) + 1e-9 * (c0 + 1), hi = Math.min(w0 - x1, o0 + x1) - 1e-9 * (c0 + 1);
+      for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2, s = st(x1, m); const g = Math.log(s.CO2 * s.H2 / (s.CO * s.H2O)) - lnK2(T2); if (g > 0) hi = m; else lo = m; }
+      return (lo + hi) / 2; };
+    let a = 1e-9, b = Math.min(c0, w0 + d0) * (1 - 1e-9);
+    let x1 = 0, x2 = 0;
+    for (let i = 0; i < 80; i++) { const m = (a + b) / 2, m2 = solveX2(m); const f = F(m, m2)[0]; if (f > 0 || !isFinite(f)) b = m; else a = m; }
+    x1 = (a + b) / 2; x2 = solveX2(x1);
+    const s = st(x1, x2);
+    const out = Object.assign({}, n, s);
+    out.CH4 = s.CH4;
+    const prod = mk(out, Tout, Pout);
+    const duty = Hstream(out, Tout) - Hstream(feed.n, feed.T);
+    return { out: prod, duty, conv: x1 / c0 };
+  }
+
+  function burnFrac(n, o2kmol) { // O2 reacts with H2 and CO proportional to content
+    const o = Object.assign({}, n); const red = (o.H2 || 0) + (o.CO || 0); const fuel = Math.min(2 * o2kmol, 0.98 * red);
+    const fH = (o.H2 || 0) / red; o.H2 -= fuel * fH; o.H2O = (o.H2O || 0) + fuel * fH; o.CO -= fuel * (1 - fH); o.CO2 = (o.CO2 || 0) + fuel * (1 - fH);
+    o.O2 = (o.O2 || 0) - fuel / 2; if (o.O2 < 1e-9) o.O2 = 0; return o;
+  }
+
+  function combustProducts(n) { // complete combustion, returns {prod, o2need}
+    const a = atoms(n); const o2in = n.O2 || 0;
+    const prod = { CO2: a.C, H2O: a.H / 2, N2: a.N / 2 };
+    const o2need = a.C + a.H / 4 - a.O / 2; // net O2 needed beyond oxygen in fuel
+    return { prod, o2need };
+  }
+
+  function hx(hot, Thin, cold, Tcin, UA) { // counterflow e-NTU with iteration on mean cp
+    let Tho = Thin - 100, Tco = Tcin + 100;
+    for (let i = 0; i < 6; i++) {
+      const Ch = (Hsens(hot, Thin) - Hsens(hot, Tho)) / Math.max(Thin - Tho, 1e-3);
+      const Cc = (Hsens(cold, Tco) - Hsens(cold, Tcin)) / Math.max(Tco - Tcin, 1e-3);
+      const Cmin = Math.min(Ch, Cc), Cmax = Math.max(Ch, Cc), Cr = Cmin / Cmax, NTU = UA / Cmin;
+      const eps = Math.abs(1 - Cr) < 1e-6 ? NTU / (1 + NTU) : (1 - Math.exp(-NTU * (1 - Cr))) / (1 - Cr * Math.exp(-NTU * (1 - Cr)));
+      const Q = eps * Cmin * (Thin - Tcin);
+      Tco = TfromH(cold, Hstream(cold, Tcin) + Q, Tco); Tho = TfromH(hot, Hstream(hot, Thin) - Q, Tho);
+    }
+    return { Tho, Tco, Q: Hstream(cold, Tco) - Hstream(cold, Tcin) };
+  }
+  function uaFromDesign(hot, Thin, Tho, cold, Tcin, Tco) {
+    const Q = Hstream(cold, Tco) - Hstream(cold, Tcin);
+    const d1 = Thin - Tco, d2 = Tho - Tcin; const lm = Math.abs(d1 - d2) < 1e-6 ? d1 : (d1 - d2) / Math.log(d1 / d2);
+    return Q / lm;
+  }
+
+  // ---------- full plant ----------
+  function simulate(inpUser, calUser, design) {
+    const I = Object.assign({}, DEFAULTS, inpUser || {});
+    const cal = Object.assign({}, CAL, calUser || {});
+    const D = design || root.MidrexDesignRef || null;
+    const warn = [];
+
+    // --- solids feed ---
+    const fe2o3Ox = 100 - I.feoOx - I.gangue - I.loi;
+    const lossT = I.oxide * I.oxLoss / 100;
+    const dryOx = I.oxide * (1 - I.loi / 100) - lossT;
+    const dryBasis = 100 - I.loi;
+    const mOx = { Fe2O3: dryOx * fe2o3Ox / dryBasis, FeO: dryOx * I.feoOx / dryBasis, G: dryOx * I.gangue / dryBasis };
+    const FeTot = (mOx.Fe2O3 * 2 / 159.69 + mOx.FeO / 71.85) * 1000; // kmol/h
+    const Oox = (mOx.Fe2O3 * 3 / 159.69 + mOx.FeO / 71.85) * 1000;
+    const loiH2O = I.oxide * I.loi / 100 * 1000 / 18.015;
+    const lossSol = { Fe2O3: lossT * fe2o3Ox / 100, FeO: lossT * I.feoOx / 100, G: lossT * I.gangue / 100 };
+
+    // fixed small streams
+    const nTZ = fromNm3(COMP.ngRaw, I.tzNG), nCZ = fromNm3(COMP.ngRaw, I.czNG);
+    const nUS = fromNm3(COMP.wetSeal, I.upperSeal), nBS = fromNm3(COMP.drySeal, cal.botSealUp);
+    const nEN = fromNm3(COMP.ngRaw, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
+    const nFeedNG = fromNm3(COMP.ngFeed, I.feedNG);
+    const nAuxNG = fromNm3(COMP.ngRaw, I.auxNG), nAuxAir = fromNm3(COMP.air, I.auxAir);
+
+    // tear variables (start at design)
+    let top = { n: fromNm3({ CO: 19.55, CO2: 15.32, H2: 34.68, H2O: 25.84, CH4: 1.36, N2: 3.25 }, 316992), T: 379 };
+    let TairHot = 648, TfgPre = 556, TngPre = 382, TfgMid = cal.TmidFG, TairCold = 251, TfgMix = 138;
+    let Tpc = I.Tsw + 2, Gb_ratio = 1;
+    let RES = {};
+    let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
+
+    for (let iter = 0; iter < (cal.maxIter || 80); iter++) {
+      const topPrev = tot(top.n);
+      // ---- top gas scrubber ----
+      const topFlowRatio = tot(top.n) * NM3 / 316992;
+      const Pscr = I.Ptop - cal.dPscrub * topFlowRatio ** 2;
+      const PscrA = Pscr + PATM;
+      const Tfs = Tpc + 5;
+      const yPS = Math.min(psat(I.Tps) / PscrA, 0.9), yFS = Math.min(psat(Tfs) / PscrA, 0.9);
+      const dry = Object.assign({}, top.n); delete dry.H2O; const nDry = tot(dry);
+      const procDry = I.procGas / NM3 * (1 - yPS);
+      let fuelDryAmt = nDry - procDry; let infeasible = false;
+      if (fuelDryAmt < 0.02 * nDry) { infeasible = true; fuelDryAmt = 0.02 * nDry; }
+      const procDryUse = nDry - fuelDryAmt;
+      const proc = scale(dry, procDryUse / nDry); proc.H2O = procDryUse * yPS / (1 - yPS);
+      const tgf = scale(dry, fuelDryAmt / nDry); tgf.H2O = fuelDryAmt * yFS / (1 - yFS);
+      const condensate = (top.n.H2O || 0) - proc.H2O - tgf.H2O; // kmol/h
+      const Qscrub = Hstream(top.n, top.T) - Hstream(proc, I.Tps) - Hstream(tgf, Tfs) - condensate * (-285830 + 75.3 * (I.Tps - 25));
+
+      // ---- process gas compressor ----
+      Ps = Pscr - cal.dPme * (tot(proc) * NM3 / 174816) ** 2;
+      const rc = scale(proc, I.recycle / NM3 / tot(proc));
+      const suct = add(proc, rc);
+      const Tsuct = TfromH(suct, Hstream(proc, I.Tps) + Hstream(rc, cal.rcT), 70);
+      const PR = (Pd + PATM) / (Ps + PATM);
+      const Tm = Tsuct + 50; const cpm = cpMix(suct, Tm) / tot(suct);
+      const Tdis = (Tsuct + 273.15) * Math.pow(PR, R / cpm / cal.etaP) - 273.15;
+      const Wcomp = (Hstream(suct, Tdis) - Hstream(suct, Tsuct)) / 0.97 / 3600; // kW
+
+      // ---- feed gas mixer ----
+      const feed = add(proc, nFeedNG);
+      TfgMix = TfromH(feed, Hstream(proc, Tdis) + Hstream(nFeedNG, 25), 140);
+      const feedFlowRatio = tot(feed) * NM3 / 211752;
+
+      // ---- reformer ----
+      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, cal);
+      const refFlowRatio = tot(ref.out.n) * NM3 / 288303;
+
+      // ---- bustle: enrichment NG + O2 injection ----
+      const mixIn = add(ref.out.n, nEN, nO2);
+      const bn = burnFrac(mixIn, nO2.O2 || 0);
+      const Hb = Hstream(ref.out.n, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 39) - cal.bustleLoss;
+      const Tb = TfromH(bn, Hb, 930);
+      const Gb = tot(bn); Gb_ratio = Gb * NM3 / 293260;
+
+      // ---- pressures (quadratic in flow) ----
+      Pbustle = I.Ptop + cal.dPfurn * Math.pow(Gb_ratio, 1.8);
+      const Pbo = Pbustle + cal.dPbo * Gb_ratio ** 2;
+      PrefOut = Pbo + 0.005;
+      const PrefIn = PrefOut + cal.dPref * feedFlowRatio ** 2;
+      const Ppre = PrefIn + cal.dPpre * feedFlowRatio ** 2;
+      Pd = Ppre + cal.dPmix * feedFlowRatio ** 2;
+
+      // ---- shaft furnace ----
+      const lowerGas = add(bn, nTZ, nCZ, nBS);
+      const hcC = n => { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; };
+      const CbHC = hcC(bn), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
+      const Cred = cal.aB * CbHC, Ctz = cal.aTZ * CtzHC + cal.aCZ * CczHC, Cdep = Cred + Ctz;
+      const hcLeft = CbHC + CtzHC + CczHC - Cdep;
+      const xiR = cal.phiRef * hcLeft;
+      const CH4top = hcLeft - xiR;
+      const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
+      const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
+      const fH2 = ((lowerGas.H2 || 0) + 2 * Cdep + 3 * xiR) / (red0 + 2 * Cdep + 4 * xiR);
+      const TbK = Tb + 273.15;
+      const etaEq = fH2 * etaH2(TbK) + (1 - fH2) * etaCO(TbK);
+      const Omax = etaEq * Rp - (ox0 - xiR);
+      const rCap = Math.max(Omax, 0) / FeTot;
+      const kin = cal.kMet * Math.exp(-cal.metE / 8.314 * (1 / TbK - 1 / (930 + 273.15))) * Math.pow(273.4 / I.oxide, 0.3);
+      let M = cal.Minf * (1 - Math.exp(-kin * rCap)); M = Math.min(M, rCap, 0.999); M = Math.max(M, 0);
+      const Oprod = FeTot * (1 - M);
+      const Orem = Oox - Oprod;
+      // top gas by element balance + shift equilibrium
+      const gasIn = add(lowerGas, nUS); gasIn.H2O = (gasIn.H2O || 0) + loiH2O;
+      const A = atoms(gasIn);
+      const Ctot = A.C - Cdep, Htot = A.H, Otot = A.O + Orem;
+      const Cc = Ctot - CH4top, Hh2 = (Htot - 4 * CH4top) / 2;
+      let lo = Math.max(1e-9, Otot - Cc - Hh2 + 1e-9), hi = Math.min(Cc, Otot - Cc) - 1e-9;
+      const fa = a => { const CO = Cc - a, H2O = Otot - Cc - a, H2 = Hh2 - H2O; return a * H2 - cal.Ktop * CO * H2O; };
+      if (hi <= lo) { warn.push({ lvl: 'alarm', msg: 'Furnace top-gas element balance infeasible (check oxygen vs reductant).' }); hi = lo + 1; }
+      for (let i = 0; i < 100; i++) { const m = (lo + hi) / 2; if (fa(m) > 0) hi = m; else lo = m; }
+      const aCO2 = (lo + hi) / 2;
+      const topN = { CO: Cc - aCO2, CO2: aCO2, H2O: Otot - Cc - aCO2, H2: Hh2 - (Otot - Cc - aCO2), CH4: CH4top, N2: A.N / 2 };
+      // product
+      const Trz = Tb - cal.dTrz;
+      const mProd = { Fe: FeTot * M * 55.845 / 1000, FeO: Oprod * 71.85 / 1000, G: mOx.G, C: Cdep * 12.011 / 1000 };
+      const mRZ = Object.assign({}, mProd, { C: Cred * 12.011 / 1000 });
+      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, TngPre) + Hsens(nCZ, Trz) - Hsens(nCZ, 25);
+      const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
+      // energy -> top gas T
+      const Hin = Hstream(bn, Tb) + Hstream(nTZ, TngPre) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
+        + hSol(mOx, 25) + hSol(lossSol, 25) + loiH2O * (-285830);
+      const Hout0 = hSol(mProd, Tprod) + cal.furnLoss;
+      const Ttop = (function () { let T = top.T; for (let i = 0; i < 30; i++) { const f = Hstream(topN, T) + hSol(lossSol, T) - (Hin - Hout0); const d = cpMix(topN, T) + cpSol(lossSol); T -= f / d; } return T; })();
+      const topNew = { n: topN, T: Ttop };
+
+      // ---- reformer combustion ----
+      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty));
+      const yO2 = I.flueO2 / 100;
+      const TblowOut = I.Tamb + 14 * 1; // updated below
+      const firing = (xNG, beta) => {
+        const ngF = fromNm3(COMP.ngRaw, xNG);
+        const fuel = add(scale(tgf, beta), ngF);
+        const all = add(fuel, nAuxNG);
+        const cp = combustProducts(all);
+        const S = cp.o2need - (nAuxAir.O2 || 0); // O2 needed from main air
+        const Fp = tot(cp.prod) + tot(nAuxAir) - (nAuxAir.O2 || 0);
+        // main air A (kmol): flue O2 = 0.1975 A - S ; flue tot = Fp + A - S ... (aux air O2 used first)
+        const xO2 = COMP.air.O2 / 100;
+        const Aair = Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0);
+        const air = scale(COMP.air, Aair / 100);
+        const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
+        const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, 36);
+        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss;
+        return { resid, ngF, fuel, air, Aair, flue, Hin };
+      };
+      let xNG = 3874, beta = 1, fr;
+      { const f0 = firing(0, 1).resid;
+        if (f0 >= 0) { xNG = 0; let b0 = 0, b1 = 1; for (let i = 0; i < 50; i++) { const bm = (b0 + b1) / 2; if (firing(0, bm).resid > 0) b1 = bm; else b0 = bm; } beta = (b0 + b1) / 2; }
+        else { let x0 = 0, x1 = 80000; for (let i = 0; i < 60; i++) { const xm = (x0 + x1) / 2; if (firing(xm, 1).resid > 0) x1 = xm; else x0 = xm; } xNG = (x0 + x1) / 2; }
+        fr = firing(xNG, beta); }
+      const airMain = fr.air, flueBox = fr.flue;
+
+      // ---- flue split, dilution, heat recovery ----
+      const sealFlueN = scale(flueBox, Math.min(I.sealFlue / NM3, 0.5 * tot(flueBox)) / tot(flueBox));
+      const flueHR0 = add(flueBox, scale(sealFlueN, -1));
+      const TblowA = I.Tamb + 14 * (tot(airMain) * NM3 / 251182) ** 2;
+      let Thr = TfromH(flueHR0, Hstream(flueHR0, Tflue) - cal.dTflue * cpMix(flueHR0, Tflue), Tflue - 25);
+      let dil = {}, dilNm3 = 0;
+      if (Thr > I.hrSP) { // TC-C02: dilution air to hold HR inlet temperature
+        let d0 = 0, d1 = 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; const dn = fromNm3(COMP.air, dm); const m = add(flueHR0, dn);
+          const T = TfromH(m, Hstream(flueHR0, Thr) + Hstream(dn, TblowA), Thr); if (T > I.hrSP) d0 = dm; else d1 = dm; }
+        dilNm3 = (d0 + d1) / 2; dil = fromNm3(COMP.air, dilNm3); const m = add(flueHR0, dil); Thr = TfromH(m, Hstream(flueHR0, Thr) + Hstream(dil, TblowA), Thr); }
+      const flueHR = add(flueHR0, dil);
+      const fRatio = tot(flueHR) * NM3 / 311334;
+      const ngPre = add(nEN, nTZ);
+      const UAs = cal.UA.map((u, i) => {
+        const cr = [tot(airMain) * NM3 / 251182, tot(feed) * NM3 / 211752, tot(feed) * NM3 / 211752, tot(ngPre) * NM3 / 8369, tot(airMain) * NM3 / 251182][i];
+        return u * Math.pow(fRatio, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
+      // iterate the coupled air path
+      let Tf = Thr, e1, e2, e3, e4, e5;
+      e1 = hx(flueHR, Tf, airMain, TairCold, UAs[0]); Tf = e1.Tho;
+      e2 = hx(flueHR, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
+      e3 = hx(flueHR, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;
+      e4 = hx(flueHR, Tf, ngPre, 25, UAs[3]); Tf = e4.Tho;
+      e5 = hx(flueHR, Tf, airMain, TblowA, UAs[4]); Tf = e5.Tho;
+      const TflueOut = TfromH(flueHR, Hstream(flueHR, Tf) - cal.hrLoss, Tf);
+      const relax = cal.freezeHR ? 0 : 0.6;
+      TairCold = TairCold + relax * (e5.Tco - TairCold);
+      TairHot = TairHot + relax * (e1.Tco - TairHot);
+      TfgMid = TfgMid + relax * (e3.Tco - TfgMid);
+      TfgPre = TfgPre + relax * (e2.Tco - TfgPre);
+      TngPre = TngPre + relax * (e4.Tco - TngPre);
+
+      // ---- ejector stack ----
+      const ejA = fromNm3(COMP.air, I.ejAir);
+      const TejA = I.Tamb + 6 * (I.ejAir / 515859) ** 2;
+      const stack = add(flueHR, ejA);
+      const Tstack = TfromH(stack, Hstream(flueHR, TflueOut) + Hstream(ejA, TejA), 170);
+
+      // ---- water: process water / sea water ----
+      const Qpw = Qscrub + cal.pwOther * (1 + 0 * 0); // kJ/h to process water
+      const QpwD = cal.QpwD || Qpw;
+      const swCp = 4.0 * 1025; // kJ/m3K
+      const TswOutPW = I.Tsw + Qpw / (I.swPW * swCp);
+      const TpcNew = I.Tsw + 2 * (Qpw / QpwD) * Math.sqrt(8748 / Math.max(I.swPW, 1));
+      Tpc = Tpc + 0.6 * (TpcNew - Tpc);
+      const pwFlow = 1922.8 * (Qpw / QpwD);
+      const TpwHot = Tpc + Qpw / (Math.max(pwFlow, 1) * 4186);
+      // MCW
+      const Wblow = tot(airMain) * NM3 / 3600 * (0.185 * (tot(airMain) * NM3 / 251182) ** 2 * 1e5) / 0.80 / 1000 * 1.0 * ((I.Tamb + 273.15) / 273.15); // kW
+      const Waux = I.auxAir / 3600 * 0.105e5 / 0.75 / 1000 * ((I.Tamb + 273.15) / 273.15);
+      const Wej = I.ejAir / 3600 * 0.101e5 / 0.80 / 1000 * ((TejA + 273.15) / 273.15);
+      const Qmcw = cal.mcwBase + 0.03 * (Wcomp + Wblow + Wej) * 3600; // kJ/h
+      const Tmcws = I.Tsw + 6 * Math.sqrt(910 / Math.max(I.swMCW, 1)) * (Qmcw / (cal.QmcwD || Qmcw));
+      const Tmcwr = Tmcws + Qmcw / (602.4 * 4186);
+      const TswOutMCW = I.Tsw + Qmcw / (Math.max(I.swMCW, 1) * swCp);
+
+      // ---- solids products ----
+      const disch = mProd.Fe + mProd.FeO + mProd.G + mProd.C;
+      const bsgDust = disch * 0.01904;
+      const hdri = Math.min(I.hdri, disch - bsgDust);
+      if (I.hdri > disch - bsgDust) warn.push({ lvl: 'warn', msg: 'HDRI demand exceeds furnace discharge; HDRI limited to available product.' });
+      const toBriq = disch - bsgDust - hdri;
+      const hbDust = toBriq * 0.01435, fines = (toBriq - hbDust) * 0.02016, hbi = toBriq - hbDust - fines;
+      const Mp = Math.max(M - I.reox / 100, 0);
+      const prodComp = (Mx) => { const FeM = FeTot * Mx * 55.845 / 1000, FeO = FeTot * (1 - Mx) * 71.85 / 1000; const s = FeM + FeO + mProd.G + mProd.C;
+        return { Fe: 100 * FeM / s, FeO: 100 * FeO / s, G: 100 * mProd.G / s, C: 100 * mProd.C / s, FeT: 100 * FeTot * 55.845 / 1000 / s, M: 100 * Mx }; };
+      const product = hdri + hbi;
+
+      // ---- water balance ----
+      const condM3 = condensate * 18.015 / 1000;
+      const solidsWater = 3.225 * ((lossT + hbDust + bsgDust) / 9.0);
+      const quenchLoss = 0.12 * hbi;
+      const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
+
+      RES = { iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
+        proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, bn, Tb, Gb, top: topNew,
+        M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
+        xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, dilNm3, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
+        Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
+        disch, bsgDust, hdri, toBriq, hbDust, fines, hbi, product, prodComp, condM3, makeup, solidsWater, quenchLoss,
+        infeasible, nTZ, nCZ, nEN, nO2, nFeedNG, nAuxNG, nAuxAir, nUS, yPS, yFS };
+      // relax top gas
+      const rl = 0.7;
+      const nn = {}; for (const k of new Set([...Object.keys(top.n), ...Object.keys(topN)])) nn[k] = (top.n[k] || 0) * (1 - rl) + (topN[k] || 0) * rl;
+      top = { n: nn, T: top.T * (1 - rl) + Ttop * rl };
+      if (iter > 5 && Math.abs(tot(top.n) - topPrev) / topPrev < 1e-7 && Math.abs(e1.Tco - TairHot) < 0.01) break;
+    }
+    RES.top = top;
+    RES.warn = warn;
+    return post(RES, D);
+  }
+
+  function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
+  function post(R, D) {
+    const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
+    const L = {};
+    L['101'] = g(R.top.n, R.top.T, I.Ptop);
+    L['102'] = g(R.proc, I.Tps, R.Pscr);
+    L['103'] = g(add(R.proc, R.rc), R.Tsuct, R.Ps);
+    L['105'] = g(add(R.proc, R.rc), R.Tdis, R.Pd);
+    L['108'] = g(R.rc, R.Tdis, R.Pd);
+    L['112'] = g(R.proc, R.Tdis, R.Pd - 0.015);
+    L['114'] = g(R.feed, R.TfgMix, R.Pd - 0.017);
+    L['115'] = g(R.feed, R.TfgPre, R.Pd - 0.074);
+    L['116'] = g(R.ref.out.n, I.Tref, R.PrefOut);
+    L['121'] = g(R.bn, R.Tb, R.Pbustle + 0.054);
+    L['141'] = g(R.tgf, R.Tfs, R.Pscr);
+    L['142'] = g(scale(R.tgf, 1 - R.beta), R.Tfs, R.Pscr);
+    L['144'] = g(R.fr.fuel, R.Tfs, 0.104);
+    L['307'] = g(R.nFeedNG, 25, 2.046);
+    L['308'] = g(R.ngPre, 25, 3.1);
+    L['309'] = g(R.ngPre, R.TngPre, 3.067);
+    L['310'] = g(R.fr.ngF, 25, 0.273);
+    L['311'] = g(R.nAuxNG, 25, 0.003);
+    L['312'] = g(R.nEN, R.TngPre, 3.067);
+    L['313'] = g(R.nTZ, R.TngPre, 3.067);
+    L['317'] = g(R.nCZ, 25, 3.1);
+    L['403'] = g(R.airMain, R.TblowA, 0.124);
+    L['404'] = g(R.airMain, R.TairCold, 0.110);
+    L['405'] = g(R.airMain, R.TairHot, 0.059);
+    L['410'] = g(R.nAuxAir, I.Tamb, -0.005);
+    L['FLUE'] = g(R.flueBox, R.Tflue, -0.003);
+    L['220'] = g(R.sealFlueN, R.Tflue, -0.003);
+    L['HRIN'] = g(R.flueHR, R.Thr, -0.003);
+    L['HROUT'] = g(R.flueHR, R.TflueOut, -0.008);
+    L['209'] = g(R.stack, R.Tstack, 0);
+    L['431'] = g(R.ejA, I.Tamb + 6, 0.096);
+    L['493'] = g(R.nO2, 39, 3.067);
+    L['233'] = g(R.nUS, 42, 0.393);
+
+    const ngTotal = I.feedNG + R.xNG + I.auxNG + I.enrichNG + I.tzNG + I.czNG;
+    const ngLHV = (lhvMix(R.nFeedNG) + lhvMix(add(R.fr.ngF, R.nAuxNG, R.nEN, R.nTZ, R.nCZ))) / 4.1868 / 1e6; // Gcal/h
+    const ngHHVfac = 10239 / 9267;
+    const prod = R.product;
+    const kWtot = R.Wcomp + R.Wblow + R.Waux + R.Wej;
+    const bn = pct(R.bn);
+    const fe = pct(R.feed);
+    const ac = atoms(R.feed);
+    const K = {
+      product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
+      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Cprod: 100 * R.mProd.C / R.disch,
+      Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
+      quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
+      bustleNm3t: tot(R.bn) * NM3 / prod,
+      refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
+      oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
+      ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
+      o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
+      ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
+      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3,
+      condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
+      Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
+      solidsPonds: R.solidsWater, Pd: R.Pd, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
+      fuelFromNG: 100 * lhvMix(R.fr.ngF) / Math.max(lhvMix(R.fr.fuel), 1), rCap: R.rCap, etaEq: 100 * R.etaEq,
+      oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
+      iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre
+    };
+    const S = {
+      '914': { t: I.oxide, T: 25 }, '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
+      '933': { t: R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C, T: R.Trz, M: 100 * R.M, C: 100 * R.mRZ.C / (R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C) },
+      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M)),
+      '951': { t: R.hbDust, T: R.Tprod }, '952': Object.assign({ t: R.hbi, T: 100 }, R.prodComp(R.Mp)),
+      '953': { t: R.bsgDust, T: R.Tprod }, '955': { t: R.fines, T: 70 },
+      '956': Object.assign({ t: R.hdri, T: R.Tprod - 30 }, R.prodComp(R.Mp))
+    };
+    // alarms vs balance maxima & operating guidance
+    const A = R.warn.slice();
+    const chk = (cond, lvl, msg) => { if (cond) A.push({ lvl, msg }); };
+    chk(R.infeasible, 'alarm', 'Process gas demand exceeds available top gas: top gas fuel driven to minimum. Reduce process gas flow (FC on line 112) or raise reducing gas generation.');
+    chk(K.Tb > 1050, 'alarm', `Bustle gas ${K.Tb.toFixed(0)} °C above design max 1050 °C (line 121).`);
+    chk(K.Tb > 1000 && K.Tb <= 1050, 'warn', `Bustle gas ${K.Tb.toFixed(0)} °C: clustering/sticking risk above ~1000 °C.`);
+    chk(I.Tref > 1000, 'alarm', 'Reformed gas temperature above design max 1000 °C (line 116).');
+    chk(K.Tflue > 1175, 'alarm', `Reformer flue gas ${K.Tflue.toFixed(0)} °C above max 1175 °C.`);
+    chk(K.Thr > 1175, 'alarm', 'Heat recovery inlet above 1175 °C.');
+    chk(K.TflueOut > 530, 'alarm', `Flue gas out of heat recovery ${K.TflueOut.toFixed(0)} °C above max 530 °C.`);
+    chk(K.Tair > 700, 'alarm', `Combustion air preheat ${K.Tair.toFixed(0)} °C above max 700 °C (line 405).`);
+    chk(K.TfgPre > 600, 'alarm', `Feed gas preheat ${K.TfgPre.toFixed(0)} °C above max 600 °C (line 115).`);
+    chk(K.TngPre > 415, 'warn', `NG preheat ${K.TngPre.toFixed(0)} °C above max 415 °C (line 309).`);
+    chk(K.Ttop > 800, 'alarm', 'Top gas temperature above design max 800 °C.');
+    chk(K.Ttop < 250, 'warn', `Top gas ${K.Ttop.toFixed(0)} °C is low: risk of poor upper-zone heating.`);
+    chk(K.Tdis > 288, 'alarm', `Compressor discharge ${K.Tdis.toFixed(0)} °C above max 288 °C.`);
+    chk(L['112'].nm3 > 193032, 'warn', 'Process gas to feed mixer above design max 193,032 Nm³/h.');
+    chk(L['114'].nm3 > 234851, 'warn', 'Feed gas above design max 234,851 Nm³/h.');
+    chk(L['105'].nm3 > 229524, 'warn', 'Compressor throughput above design max 229,524 Nm³/h.');
+    chk(L['121'].nm3 > 326181, 'warn', 'Bustle gas above design max 326,181 Nm³/h.');
+    chk(K.airMain > 285000, 'alarm', `Combustion air ${K.airMain.toFixed(0)} Nm³/h exceeds main air blower max 285,000.`);
+    chk(R.xNG > 9961, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 9,961 (line 310).`);
+    chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare (line 142) — reformer heat demand below top-gas fuel supply.`);
+    chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds line 142 max 60,000 Nm³/h.');
+    chk(K.Mprod < 92, 'warn', `Product metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
+    chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
+    chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
+    chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);
+    chk(K.oxRatio < 1.10, 'alarm', `Feed gas (H2O+CO2)/C ratio ${K.oxRatio.toFixed(2)} < 1.10: reformer catalyst carbon-formation risk.`);
+    chk(K.bustleCH4 > 4.5, 'warn', 'Bustle CH4 above ~4.5 %: in-furnace reforming may chill the burden.');
+    chk(I.o2 > 4000, 'alarm', 'O2 injection above design max 4,000 Nm³/h.');
+    chk(I.enrichNG > 10591, 'alarm', 'Enrichment NG above max 10,591 Nm³/h.');
+    chk(I.tzNG > 6563, 'alarm', 'Transition zone NG above max 6,563 Nm³/h.');
+    chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
+    chk(K.Pd > 2.39, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.39 barg.`);
+    return { L, K, S, alarms: A, raw: R };
+  }
+
+  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, util: { Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
+})(typeof module !== 'undefined' ? module.exports : window);
