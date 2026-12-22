@@ -72,7 +72,7 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .kr:has(i:empty){grid-template-columns:minmax(0,1fr) auto}
 .kr i.up{color:var(--ok)}.kr i.dn{color:var(--ox)}
 .kr.bad b{color:var(--ox)}.kr.warn b{color:var(--warn)}
-#fs{padding:4px 8px 0;position:relative}
+#fs{padding:6px 20px 0;position:relative}
 #hot .hs{fill:rgba(0,0,0,0);stroke:none;cursor:pointer;outline:none}
 #hot .hs:hover,#hot .hs:focus-visible,#hot .hs.on{stroke:var(--gas);stroke-width:1.5;stroke-dasharray:4 3;fill:rgba(40,110,140,.06)}
 #hot .dot{fill:#c47a00;pointer-events:none}
@@ -85,7 +85,7 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #pop .ph button{min-height:28px;padding:0 8px;font-size:13px}#popx{font-size:18px!important;line-height:1}
 #popb{overflow-y:auto;padding:4px 0 8px}
 #popb .f{padding-left:12px}
-#fs svg{width:100%;height:auto;display:block;margin:0 auto}
+#fs svg{width:100%;height:auto;display:block;max-height:calc(100vh - 170px);margin:0 auto}
 svg text{font-family:Inter,sans-serif;fill:var(--ink)}
 svg .u{fill:var(--bg);stroke:var(--steel);stroke-width:1.4}
 svg .un{font-size:14px;font-weight:600}
@@ -1252,7 +1252,36 @@ const HOT = {
   blower: ['Main air blower CP-B01', ['Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
   stack: ['Ejector stack ST-C10', ['ejAir', 'sealFlue', 'dilAir'], [1108, 34, 52, 270]],
 };
-$('hot').innerHTML = Object.entries(HOT).filter(([, v]) => v[2]).map(([k, [ttl, , r]]) => `<rect class="hs" data-h="${k}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="4" tabindex="0" role="button" aria-label="${esc(ttl)} inputs"><title>${esc(ttl)}: click to change inputs</title></rect>`).join('') + '<g id="hdots"></g>';
+const HX = r => { const x = FX(r[0]); return [x, r[1], FX(r[0] + r[2]) - x, r[3]]; };
+function buildHot() { $('hot').innerHTML = Object.entries(HOT).filter(([, v]) => v[2]).map(([k, [ttl, , r0]]) => { const r = HX(r0); return `<rect class="hs" data-h="${k}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="4" tabindex="0" role="button" aria-label="${esc(ttl)} inputs"><title>${esc(ttl)}: click to change inputs</title></rect>`; }).join('') + '<g id="hdots"></g>'; }
+// ---------- horizontal spread: use spare width without making the drawing bigger ----------
+// The furnace (x < 200) and the stack (x > 1100) keep their shape; everything between is spread out.
+let VW = 1200;
+function FX(x) { return x <= 200 ? x : x >= 1100 ? x + VW - 1200 : 200 + (x - 200) * (VW - 300) / 900; }
+const STREAM = /\b(gas|ng|hotl|air|h2|wat|sol)\b/;
+function mapPath(d, rigid) {
+  const segs = [...d.matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)].map(m => [m[1], m[2].trim() ? m[2].trim().split(/[\s,]+/).map(Number) : []]);
+  let dx = null;
+  if (rigid) { const xs = []; for (const [c, n] of segs) { if (c === 'H') xs.push(...n); else if ('MLQ'.includes(c)) n.forEach((v, i) => { if (i % 2 === 0) xs.push(v); }); } const cx = (Math.min(...xs) + Math.max(...xs)) / 2; dx = FX(cx) - cx; }
+  const mx = x => +(rigid ? x + dx : FX(x)).toFixed(2);
+  return segs.map(([c, n]) => c + (c === 'H' ? n.map(mx) : c === 'V' || c === 'Z' ? n : n.map((v, i) => i % 2 === 0 ? mx(v) : v)).join(',')).join(' ');
+}
+const FSV = $('fs').querySelector('svg'), FSEL = [...FSV.querySelectorAll('path,rect,circle,ellipse,line,text')].filter(el => !el.closest('defs,#lbl,#hot,#hrb'));
+FSEL.forEach(el => { const o = {}; for (const a of ['d', 'x', 'width', 'cx', 'x1', 'x2']) if (el.hasAttribute(a)) o[a] = el.getAttribute(a); el._o = o; });
+function layoutFS() {
+  const W = $('fs').clientWidth - 40, Hc = Math.max(300, innerHeight - 170);
+  const nv = W / Hc > 2 ? Math.min(600 * W / Hc, 1800) : 1200;
+  if (Math.abs(nv - VW) < 1 && layoutFS.done) return false;
+  layoutFS.done = true; VW = nv; FSV.setAttribute('viewBox', `0 0 ${VW.toFixed(1)} 600`);
+  for (const el of FSEL) { const o = el._o;
+    if (o.d != null) el.setAttribute('d', mapPath(o.d, !STREAM.test(el.getAttribute('class') || '') && el.parentNode === FSV));
+    if (o.x != null) { const x = +o.x; if (o.width != null) { const nx = FX(x); el.setAttribute('x', nx); el.setAttribute('width', FX(x + +o.width) - nx); } else el.setAttribute('x', FX(x)); }
+    if (o.cx != null) el.setAttribute('cx', FX(+o.cx));
+    if (o.x1 != null) { el.setAttribute('x1', FX(+o.x1)); el.setAttribute('x2', FX(+o.x2)); } }
+  buildHot(); return true;
+}
+layoutFS();
+let lfT = null; addEventListener('resize', () => { clearTimeout(lfT); lfT = setTimeout(() => { closePop(); if (layoutFS() && last) run(); }, 120); });
 let popKey = '', popMoved = [];
 function closePop() {
   for (const [el, par, nx] of popMoved.reverse()) par.insertBefore(el, nx);
@@ -1274,7 +1303,7 @@ function openPop(key, anchor) {
   const first = $('popb').querySelector('input:not(:disabled)'); if (first) first.focus({ preventScroll: true });
 }
 function hotDots() {
-  $('hdots').innerHTML = Object.entries(HOT).filter(([, v]) => v[2] && v[1].some(chg)).map(([, [, , r]]) => `<circle class="dot" cx="${r[0] + r[2] - 4}" cy="${r[1] + 4}" r="4.5"/>`).join('');
+  $('hdots').innerHTML = Object.entries(HOT).filter(([, v]) => v[2] && v[1].some(chg)).map(([, [, , r]]) => (r => `<circle class="dot" cx="${r[0] + r[2] - 4}" cy="${r[1] + 4}" r="4.5"/>`)(HX(r))).join('');
   popCount();
 }
 $('fs').addEventListener('click', e => { const h = e.target.closest('[data-h]'); if (h && !e.target.closest('#pop')) { openPop(h.dataset.h, h); e.stopPropagation(); } });
@@ -1284,7 +1313,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && popKey && !e.target
 $('popx').addEventListener('click', closePop);
 $('popr').addEventListener('click', () => { if (!popKey) return; hist.push(Object.assign({}, inp)); for (const id of HOT[popKey][1]) inp[id] = DEF[id]; syncCtl(); run(); });
 const wide = () => matchMedia('(min-width:1001px)').matches;
-function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Close all inputs' : 'All inputs'; $('tog').setAttribute('aria-expanded', show); if (show) closePop(); }
+function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Close all inputs' : 'All inputs'; $('tog').setAttribute('aria-expanded', show); if (show) closePop(); if (layoutFS() && window.jssLast) run(); }
 function syncTog() { if (wide()) setPane(!$('app').classList.contains('nopane')); else { $('tog').textContent = 'All inputs'; } }
 setPane(false);
 syncTog(); matchMedia('(min-width:1001px)').addEventListener('change', syncTog);
@@ -1361,7 +1390,7 @@ function kpis(r) {
 }
 
 // ---------- flowsheet ----------
-function lbl(x, y, a, lines, h) { return `<g transform="translate(${x},${y})"${h ? ` class="hl" data-h="${h}" tabindex="0" role="button"` : ''}>` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
+function lbl(x, y, a, lines, h) { return `<g transform="translate(${FX(x)},${y})"${h ? ` class="hl" data-h="${h}" tabindex="0" role="button"` : ''}>` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
 const F = (n) => fmt(n / 1000, 1) + 'k Nm³/h';
 function sheet(r) {
   const L = r.L, K = r.K, R = r.raw;
@@ -1370,10 +1399,10 @@ function sheet(r) {
   $('r_x').textContent = `S ${fmt(inp.sulfur, 1)} ppmv · capacity ${fmt(K.refCap, 0)} % · load ${fmt(K.refLoad, 0)} %`;
   $('r_f').textContent = `K-factor ${fmt(K.kFactor, 3)} · stoich. ratio ${fmt(K.sr, 2)}`;
   const hb = [['Hot air', 'HE-B05', R.e1, `air → ${fmt(K.Tair, 0)} °C`], ['Hot feed gas', 'HE-A65', R.e2, `→ ${fmt(K.TfgPre, 0)} °C`], ['Cold feed gas', 'HE-A61', R.e3, `→ ${fmt(R.e3.Tco, 0)} °C`], ['NG', 'HE-A62', R.e4, `→ ${fmt(K.TngPre, 0)} °C`], ['Cold air', 'HE-B04', R.e5, `→ ${fmt(R.e5.Tco, 0)} °C`]];
-  $('hrb').innerHTML = hb.map(([n, t, e, s], i) => { const x = 610 + i * 94;
-    return `<rect x="${x}" y="122" width="86" height="66" rx="3" fill="${i < 1 || i == 4 ? 'light-dark(#ececea,#26292c)' : 'light-dark(#e6eef1,#1f2a30)'}" stroke="var(--rule)"/>
-    <text class="tg" x="${x + 43}" y="138" text-anchor="middle">${t}</text><text class="vs" x="${x + 43}" y="156" text-anchor="middle" style="font-size:12px;fill:var(--ink)">${n}</text>
-    <text class="v" x="${x + 43}" y="176" text-anchor="middle" style="font-size:12.5px">${s}</text>`; }).join('') +
+  $('hrb').innerHTML = hb.map(([n, t, e, s], i) => { const x0 = 610 + i * 94, x = FX(x0), w = FX(x0 + 86) - x;
+    return `<rect x="${x}" y="122" width="${w}" height="66" rx="3" fill="${i < 1 || i == 4 ? 'light-dark(#ececea,#26292c)' : 'light-dark(#e6eef1,#1f2a30)'}" stroke="var(--rule)"/>
+    <text class="tg" x="${x + w / 2}" y="138" text-anchor="middle">${t}</text><text class="vs" x="${x + w / 2}" y="156" text-anchor="middle" style="font-size:12px;fill:var(--ink)">${n}</text>
+    <text class="v" x="${x + w / 2}" y="176" text-anchor="middle" style="font-size:12.5px">${s}</text>`; }).join('') +
     '';
   const fl = [];
   fl.push(lbl(154, 22, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`], 'charge'));
@@ -1705,7 +1734,7 @@ const CD = { dT1: 'Reformer CH₄ approach to equilibrium, K', dT2: 'Reformer sh
 $('tc').innerHTML = '<thead><tr><th class="l">Constant</th><th class="l">Meaning</th><th>Value</th></tr></thead><tbody>' + Object.keys(CD).map(k => { const v = E.CAL[k]; return `<tr><td class="l"><code>${k}</code></td><td class="l">${CD[k]}</td><td>${Array.isArray(v) ? v.map(x => fmt(x, 0)).join(', ') : fmt(v, Math.abs(v) < 10 ? 3 : 0)}</td></tr>`; }).join('') + '</tbody>';
 
 addEventListener('claude:export', e => { if (last) e.detail.setRows('#tg', csv.slice(1).map(l => { const c = l.split(','); return { Line: c[0], Stream: c[1], 'Nm3/h': c[2], 'T C': c[4] }; })); });
-syncCtl(); run();
+layoutFS(); syncCtl(); run();
 }
 </script>
 </body>
