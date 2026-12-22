@@ -883,7 +883,7 @@ const G = [
     ['rzH', 'Reduction zone height', 'm', 9, 15, 0.001, 'Stockline to bustle'],
     ['rzD', 'Reduction zone diameter', 'm', 5.5, 7.5, 0.01, 'Shaft internal diameter'],
     ['dPortA', 'Minor bustle port diameter', 'mm', 70, 130, 1, '90 ports'],
-    ['dPortB', 'Major bustle port diameter', 'mm', 90, 170, 1, '90 ports (127 mm assumed)']]],
+    ['dPortB', 'Major bustle port diameter', 'mm', 90, 170, 1, '90 ports, Ø127 mm']]],
   ['Heat recovery & stack', [
     ['hrSP', 'Heat recovery inlet limit', '°C', 1000, 1175, 1, 'TC-C02-1 → dilution air TV-C02-1'],
     ['sealFlue', 'Flue gas to seal gas system', 'Nm³/h', 5000, 22504, 10, 'Line 220'],
@@ -1209,7 +1209,7 @@ const swro = new ResizeObserver(draw); swro.observe($('swc'));
 const KG = [
   ['Oxide feed', 'TK-F98 furnace charge hopper; W-F02 weight loop', 'M5-001, M5-136'],
   ['Shaft furnace', 'RF-A01; upper seal leg RF-D40, bottom seal leg RF-D85; burdenfeeders BF-H03/H07/H08', 'M5-001 to 003'],
-  ['Bustle gas ports', '90 minor ports Ø98 mm and 90 major ports (Ø127 mm assumed) around the bustle', 'M5-001 to 003'],
+  ['Bustle gas ports', '90 minor ports Ø98 mm and 90 major ports Ø127 mm around the bustle', 'M5-001 to 003'],
   ['Upper seal gas', 'PDC-D43 → PDV-D43 on 250-SG-009 to TK-D40', 'M5-001, M5-069'],
   ['Transition zone NG', 'FV-A82-1…4 on 150-NG-322/323/324/128 (interlocked), PP-A06 nozzles', 'M5-015'],
   ['Top gas scrubber', 'SR-A45; recycle pumps PU-E17.1/.2', 'M5-004'],
