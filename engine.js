@@ -138,7 +138,9 @@
     feedNG: 36936, Tref: 920, enrichNG: 4781, o2: 1115,
     flueO2: 1.42, auxNG: 540, auxAir: 6489, Tamb: 28, hrSP: 1150, ejAir: 515859, sealFlue: 13054,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
-    reox: 1.0, tzT: 25,
+    reox: 1.0, tzT: 25, sulfur: 3,
+    rCO2: 1, rCH4: 85, rN2: 4, rC2: 5.4, rC3: 3.0, rC4: 0.9, rC5: 0.4, rC6: 0.3,
+    pCO2: 1, pCH4: 86.2, pN2: 4, pC2: 6.0, pC3: 2.0, pC4: 0.7, pC5: 0.08, pC6: 0.02,
     h2Feed: 0, h2FeedT: 25, h2Bustle: 0, h2BustleT: 25,
     rzH: 12.156, rzD: 6.73, epsOx: 0.38, epsProd: 0.38, phi: 0.90,
     dOx: +d32(SIEVE.oxide).toFixed(2), dProd: +d32(SIEVE.product).toFixed(2), bdOx: 2.35, bdProd: 1.74,
@@ -207,6 +209,13 @@
     return Q / lm;
   }
 
+  const NGK = [['CO2', 'CO2'], ['CH4', 'CH4'], ['N2', 'N2'], ['C2', 'C2H6'], ['C3', 'C3H8'], ['C4', 'C4H10'], ['C5', 'C5H12'], ['C6', 'C6H14']];
+  function ngComp(I, p) { const c = {}; let s = 0; for (const [k, sp] of NGK) { const v = Math.max(+I[p + k] || 0, 0); c[sp] = v; s += v; } if (s <= 0) return Object.assign({}, p === 'r' ? COMP.ngRaw : COMP.ngFeed); for (const k in c) c[k] *= 100 / s; return c; }
+  // relative reforming capacity vs total sulfur in feed gas (ppmv), from the catalyst supplier table
+  const SCAP = [[5, 1.0], [20, 0.9], [30, 0.7], [40, 0.6]];
+  function sulfurCap(S) { if (S <= SCAP[0][0]) return 1; for (let i = 1; i < SCAP.length; i++) { const [x0, y0] = SCAP[i - 1], [x1, y1] = SCAP[i]; if (S <= x1) return y0 + (y1 - y0) * (S - x0) / (x1 - x0); }
+    return Math.max(0.6 - 0.01 * (S - 40), 0.25); }
+
   // ---------- full plant ----------
   function simulate(inpUser, calUser, design) {
     const I = Object.assign({}, DEFAULTS, inpUser || {});
@@ -226,12 +235,13 @@
     const lossSol = { Fe2O3: lossT * fe2o3Ox / 100, FeO: lossT * I.feoOx / 100, G: lossT * I.gangue / 100 };
 
     // fixed small streams
-    const nTZ = fromNm3(COMP.ngRaw, I.tzNG), nCZ = fromNm3(COMP.ngRaw, I.czNG);
+    const ngRawC = ngComp(I, 'r'), ngFeedC = ngComp(I, 'p'), refCap = sulfurCap(I.sulfur);
+    const nTZ = fromNm3(ngRawC, I.tzNG), nCZ = fromNm3(ngRawC, I.czNG);
     const nUS = fromNm3(COMP.wetSeal, I.upperSeal), nBS = fromNm3(COMP.drySeal, cal.botSealUp);
-    const nEN = fromNm3(COMP.ngRaw, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
-    const nFeedNG = fromNm3(COMP.ngFeed, I.feedNG);
+    const nEN = fromNm3(ngRawC, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
+    const nFeedNG = fromNm3(ngFeedC, I.feedNG);
     const nH2F = { H2: I.h2Feed / NM3 }, nH2B = { H2: I.h2Bustle / NM3 };
-    const nAuxNG = fromNm3(COMP.ngRaw, I.auxNG), nAuxAir = fromNm3(COMP.air, I.auxAir);
+    const nAuxNG = fromNm3(ngRawC, I.auxNG), nAuxAir = fromNm3(COMP.air, I.auxAir);
 
     // tear variables (start at design)
     let top = { n: fromNm3({ CO: 19.55, CO2: 15.32, H2: 34.68, H2O: 25.84, CH4: 1.36, N2: 3.25 }, 316992), T: 379 };
@@ -274,7 +284,8 @@
       const feedFlowRatio = tot(feed) * NM3 / 211752;
 
       // ---- reformer ----
-      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, cal);
+      const load = feedFlowRatio / refCap, dT1eff = cal.dT1 * Math.pow(load, 1.2);
+      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, Object.assign({}, cal, { dT1: dT1eff }));
       const refFlowRatio = tot(ref.out.n) * NM3 / 288303;
 
       // ---- bustle: enrichment NG + O2 injection ----
@@ -345,7 +356,7 @@
       const yO2 = I.flueO2 / 100;
       const TblowOut = I.Tamb + 14 * 1; // updated below
       const firing = (xNG, beta) => {
-        const ngF = fromNm3(COMP.ngRaw, xNG);
+        const ngF = fromNm3(ngRawC, xNG);
         const fuel = add(scale(tgf, beta), ngF);
         const all = add(fuel, nAuxNG);
         const cp = combustProducts(all);
@@ -439,7 +450,7 @@
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
+      RES = { refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, dilNm3, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -523,6 +534,8 @@
       fuelFromNG: 100 * lhvMix(R.fr.ngF) / Math.max(lhvMix(R.fr.fuel), 1), rCap: R.rCap, etaEq: 100 * R.etaEq,
       oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
       iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre,
+      refCap: 100 * R.refCap, refLoad: 100 * R.load, dT1eff: R.dT1eff, sulfur: I.sulfur,
+      ngRawLHV: lhvMix(fromNm3(R.ngRawC, NM3)) / NM3 / 4.1868, ngFeedLHV: lhvMix(fromNm3(R.ngFeedC, NM3)) / NM3 / 4.1868,
       dPmbar: 1000 * R.erg.dP, dPportMbar: 1000 * R.dPport, dPfurn: R.erg.dP, dPgrad: 1e5 * R.erg.dP / I.rzH / 1000, drag: 100 * R.erg.maxR, zDrag: R.erg.zMax, uBot: R.erg.uBot, uTop: R.erg.uTop, viscFrac: 100 * R.erg.viscFrac,
       vPort: R.vPort, dPport: R.dPport, Pbo: R.Pbustle + R.dPport,
       h2Total: I.h2Feed + I.h2Bustle, h2Nm3t: (I.h2Feed + I.h2Bustle) / prod,
@@ -577,8 +590,11 @@
     chk(K.drag > 70 && K.drag <= 85, 'warn', `Gas drag reaches ${K.drag.toFixed(0)} % of burden weight at ${K.zDrag.toFixed(1)} m above the bustle: approaching hanging/fluidization territory.`);
     chk(K.dPfurn > 1.40, 'warn', `Reduction zone ΔP ${(1000 * K.dPfurn).toFixed(0)} mbar is well above design 1,145 mbar.`);
     chk(I.h2Feed > 0 && K.oxRatio < 1.10, 'warn', 'H₂ in feed gas pushes reforming backwards; check reformed gas CH₄ slip.');
+    chk(I.sulfur > 5 && I.sulfur <= 20, 'warn', `Feed gas sulfur ${I.sulfur.toFixed(1)} ppmv: reforming capacity down to ${K.refCap.toFixed(0)} % of clean catalyst.`);
+    chk(I.sulfur > 20, 'alarm', `Feed gas sulfur ${I.sulfur.toFixed(1)} ppmv: reforming capacity ${K.refCap.toFixed(0)} %, catalyst load ${K.refLoad.toFixed(0)} % of capacity.`);
+    chk(K.refLoad > 110, 'warn', `Reformer running at ${K.refLoad.toFixed(0)} % of its sulfur-adjusted capacity: expect rising CH₄ slip.`);
     return { L, K, S, alarms: A, raw: R };
   }
 
-  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, SIEVE, util: { d32, muMix,  Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
+  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, SIEVE, sulfurCap, util: { d32, muMix,  Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
 })(typeof module !== 'undefined' ? module.exports : window);
