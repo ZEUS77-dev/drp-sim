@@ -92,52 +92,53 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    dT1: 93.4411,
-    dT2: -13.4048,
-    bustleLoss: 39168900,
+    fPox: 0.224922,
+    dT1: 95.7278,
+    dT2: -30.1003,
+    bustleLoss: 2.61325e+07,
     botSealUp: 0,
-    phiRef: 0.419605,
-    Ktop: 1.25326,
-    furnLoss: -9072040,
-    kMet: 2.15589,
+    phiRef: 0.383096,
+    Ktop: 1.23059,
+    furnLoss: -1.98878e+06,
+    kMet: 2.20189,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 21.7729,
+    lowLoss: 19.2267,
     rcT: 122.355,
-    etaP: 0.729254,
-    boxLoss: 52880500,
+    etaP: 0.726728,
+    boxLoss: 1.08678e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [286473, 245084, 158027, 27466.3, 188420],
-    hrLoss: 28925400,
+    UA: [275844, 255933, 167465, 29496.6, 192772],
+    hrLoss: 1.93937e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.40393,
+    fErg: 0.412734,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.645674,
+    cScale: 0.670396,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 34093100,
-    mcwBase: 21167300,
+    pwOther: 3.55481e+07,
+    mcwBase: 2.11981e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 649806000,
-    QpwD: 295286000,
-    QmcwD: 22694800
+    QrefD: 6.4984e+08,
+    QpwD: 2.95163e+08,
+    QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
     oxide: 308.6, feoOx: 0.28, gangue: 2.97, loi: 1.42, oxLoss: 1.463,
-    tzNG: 5400, czNG: 0, upperSeal: 681,
+    tzNG: 5400, czNG: 0, upperSeal: 649,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
-    feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800,
+    feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
@@ -185,8 +186,14 @@
     return { out: prod, duty, conv: x1 / c0 };
   }
 
-  function burnFrac(n, o2kmol) { // O2 reacts with H2 and CO proportional to content
-    const o = Object.assign({}, n); const red = (o.H2 || 0) + (o.CO || 0); const fuel = Math.min(2 * o2kmol, 0.98 * red);
+  function burnFrac(n, o2kmol, fPox) { // share fPox of the O2 partially oxidises hydrocarbons to CO + H2, the rest burns H2 and CO
+    const o = Object.assign({}, n);
+    if (fPox > 0 && o2kmol > 0) {
+      let hcO = 0; for (const k in HC) hcO += (o[k] || 0) * HC[k] / 2;
+      const po = Math.min(fPox * o2kmol, 0.9 * hcO);
+      if (po > 0) { const f = po / hcO; for (const k in HC) { const x = (o[k] || 0) * f; if (!x) continue; const m = 2 * HC[k] + 2; o[k] -= x; o.CO = (o.CO || 0) + HC[k] * x; o.H2 = (o.H2 || 0) + m / 2 * x; } o.O2 = (o.O2 || 0) - po; }
+      o2kmol -= po;
+    } const red = (o.H2 || 0) + (o.CO || 0); const fuel = Math.min(2 * o2kmol, 0.98 * red);
     const fH = (o.H2 || 0) / red; o.H2 -= fuel * fH; o.H2O = (o.H2O || 0) + fuel * fH; o.CO -= fuel * (1 - fH); o.CO2 = (o.CO2 || 0) + fuel * (1 - fH);
     o.O2 = (o.O2 || 0) - fuel / 2; if (o.O2 < 1e-9) o.O2 = 0; return o;
   }
@@ -298,9 +305,10 @@
       const refFlowRatio = tot(ref.out.n) * NM3 / REF.ref;
 
       // ---- bustle: enrichment NG + O2 injection ----
-      const mixIn = add(ref.out.n, nEN, nO2, nH2B);
-      const bn = burnFrac(mixIn, nO2.O2 || 0);
-      const Hb = Hstream(ref.out.n, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 25) + Hstream(nH2B, I.h2BustleT) - cal.bustleLoss;
+      const fRH = Math.min(0.3, Math.max(0, (I.reheat || 0) / (tot(ref.out.n) * NM3))), refB = scale(ref.out.n, 1 - fRH), nRH = scale(ref.out.n, fRH);
+      const mixIn = add(refB, nEN, nO2, nH2B);
+      const bn = burnFrac(mixIn, nO2.O2 || 0, cal.fPox || 0);
+      const Hb = Hstream(refB, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 25) + Hstream(nH2B, I.h2BustleT) - cal.bustleLoss;
       const Tb = TfromH(bn, Hb, 930);
       const Gb = tot(bn); Gb_ratio = Gb * NM3 / REF.bustle;
 
@@ -462,7 +470,7 @@
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
       RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
-        proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, bn, Tb, Gb, top: topNew,
+        proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
         Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
@@ -503,6 +511,7 @@
     L['114'] = g(R.feed, R.TfgMix, R.Pd - 0.017);
     L['115'] = g(R.feed, R.TfgPre, R.Pd - 0.074);
     L['116'] = g(R.ref.out.n, I.Tref, R.PrefOut);
+    L['37'] = g(R.nRH, I.Tref, R.PrefOut);
     L['121'] = g(R.bn, R.Tb, R.Pbustle + 0.054);
     L['141'] = g(R.tgf, R.Tfs, R.Pscr);
     L['142'] = g(scale(R.tgf, 1 - R.beta), R.Tfs, R.Pscr);
