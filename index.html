@@ -42,7 +42,7 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #cname{min-height:36px;padding:4px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);font-size:15px;width:180px}
 #stat{font-size:13px;color:var(--mute)}
 </style>
-<div id="app">
+<div id="app" class="nopdf">
 <header>
   <h1>JSS DRP Sim<span id="stat">Solving…</span></h1>
   <div class="acts">
@@ -202,6 +202,8 @@ td.d.up{color:var(--ok)}td.d.dn{color:var(--ox)}
 #tg tr.pr td,#ts tr.pr td{color:var(--mute);font-size:13px}
 #tg tr.pr td.fx,#ts tr.pr td.fx{padding-left:22px;font-weight:400;color:var(--mute)}
 #tg thead th,#ts thead th{position:static}
+.nopdf #tg tr.pr,.nopdf #ts tr.pr{display:none}
+.pdft{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);cursor:pointer}.pdft input{width:16px;height:16px;accent-color:var(--ink)}
 #tg thead th.fx,#ts thead th.fx{position:sticky;left:0;top:auto}
 #sw svg,#pf svg{width:100%;height:340px;display:block;border:1px solid var(--rule);border-radius:6px}
 #pf .pfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:16px}
@@ -233,7 +235,7 @@ code{font-size:13px}
 <button role="tab" data-p="pn">Model notes</button>
 </nav>
 <div class="pane on" id="pg">
-<div class="tools"><button id="cpy" type="button">Copy gas table as CSV</button><span id="cpym" style="color:var(--mute)"></span></div>
+<div class="tools"><button id="cpy" type="button">Copy gas table as CSV</button><label class="pdft"><input type="checkbox" id="pdfv"> Show 2018 balance values</label><span id="cpym" style="color:var(--mute)"></span></div>
 <div class="scroll"><table id="tg"></table></div>
 <p>PDF columns are the 2018 gas balance (DWG E4556-00001-P1-020 Rev A) nominal values. Δ is model minus PDF. Lines marked “calc” have no single PDF line (e.g. total flue gas leaving the reformer box before the seal-gas split).</p>
 </div>
@@ -1340,7 +1342,7 @@ function tables(r) {
   const GR = (lab, f, cls = '') => { h += `<tr class="${cls}"><td class="fx">${lab}</td>` + cols.map(f).join('') + '</tr>'; };
   GR('Flow, Nm³/h', c => td(fmt(c.x.nm3)));
   GR('PDF, Nm³/h', c => mt(c.p[0] == null ? 'calc' : fmt(c.p[0])), 'pr');
-  GR('Δ vs PDF', c => dlt(c.x.nm3, c.p[0], 0));
+  GR('Δ vs PDF', c => dlt(c.x.nm3, c.p[0], 0), 'pr');
   GR('Temperature, °C', c => td(fmt(c.x.T, 0)));
   GR('PDF, °C', c => mt(c.p[1] == null ? '' : fmt(c.p[1])), 'pr');
   GR('Pressure, barg', c => td(fmt(c.x.P, 3)));
@@ -1360,7 +1362,7 @@ function tables(r) {
   const SR = (lab, f, cls = '') => { s += `<tr class="${cls}"><td class="fx">${lab}</td>` + SL.map(f).join('') + '</tr>'; };
   SR('Flow, t/h', c => sd(fmt(c.x.t, 1)));
   SR('PDF, t/h', c => sm(fmt(c.p[0], 1)), 'pr');
-  SR('Δ vs PDF', c => dlt(c.x.t, c.p[0], 1));
+  SR('Δ vs PDF', c => dlt(c.x.t, c.p[0], 1), 'pr');
   SR('Temperature, °C', c => sd(fmt(c.x.T, 0)));
   SR('PDF, °C', c => sm(fmt(c.p[1])), 'pr');
   SR('Metallization, %', c => sd(ov(c.x.M, 2)));
@@ -1524,6 +1526,7 @@ let last = null;
 // tabs
 document.querySelectorAll('#tabs nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('#tabs nav button').forEach(x => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p)); if (b.dataset.p === 'sw') sweep(); if (b.dataset.p === 'pf' && last) furnace(last); }));
+$('pdfv').addEventListener('change', e => $('app').classList.toggle('nopdf', !e.target.checked));
 $('cpy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv.join('\n')); $('cpym').textContent = 'Copied.'; } catch (e) { $('cpym').textContent = 'Clipboard blocked here; select the table and copy instead.'; } });
 
 // ---------- sweep ----------
