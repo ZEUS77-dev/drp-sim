@@ -194,6 +194,15 @@ td.l{white-space:normal;min-width:170px}
 tr.sec td{font-weight:600;text-align:left;padding-top:14px}
 td.d.up{color:var(--ok)}td.d.dn{color:var(--ox)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px;align-items:center}
+#tg,#ts{width:auto;min-width:100%}
+#tg .fx,#ts .fx{position:sticky;left:0;z-index:2;background:var(--bg);text-align:left;font-weight:500;color:var(--ink);border-right:1px solid var(--rule);min-width:150px}
+#tg thead .fx,#ts thead .fx{z-index:3;color:var(--mute)}
+#tg th.sn,#ts th.sn{white-space:normal;min-width:96px;max-width:130px;vertical-align:bottom;line-height:1.25;color:var(--ink)}
+#tg th.sg{text-align:left;color:var(--ink);font-weight:600;border-left:1px solid var(--rule)}
+#tg tr.pr td,#ts tr.pr td{color:var(--mute);font-size:13px}
+#tg tr.pr td.fx,#ts tr.pr td.fx{padding-left:22px;font-weight:400;color:var(--mute)}
+#tg thead th,#ts thead th{position:static}
+#tg thead th.fx,#ts thead th.fx{position:sticky;left:0;top:auto}
 #sw svg,#pf svg{width:100%;height:340px;display:block;border:1px solid var(--rule);border-radius:6px}
 #pf .pfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:16px}
 #pf svg{height:360px}
@@ -1320,23 +1329,47 @@ function dlt(v, p, d) { if (p == null || v == null || !isFinite(v)) return '<td>
 let csv = '';
 function tables(r) {
   const L = r.L;
-  let h = `<thead><tr><th>Line</th><th class="l">Stream</th><th>Nm³/h</th><th>PDF</th><th>Δ</th><th>°C</th><th>PDF</th><th>barg</th>${SPS.map(s => `<th>${sub(s)} %</th>`).join('')}<th>LHV kcal/Nm³</th><th>vs ${refName}</th></tr></thead><tbody>`;
   const rows = [['Gas loop', ['101', '102', 'SH', '103', '105', '108', '112', '307', '114', '115', '116', '37', '309', '312', '493', 'H2F', 'H2B', '121', '313', '317', '233']], ['Reformer fuel & air', ['141', '142', '310', '144', '311', '403', '404', '405', '410']], ['Flue gas & stack', ['FLUE', '220', '406', 'HRIN', 'HROUT', '431', '209']]];
   csv = ['Line,Stream,Nm3/h,PDF Nm3/h,T C,PDF T C,P barg,' + SPS.join(',') + ',LHV kcal/Nm3'];
-  for (const [sec, ls] of rows) {
-    h += `<tr class="sec"><td colspan="${11 + SPS.length}">${sec}</td></tr>`;
-    for (const l of ls) { const x = L[l], p = PD[l] || [], rf = ref.L[l];
-      h += `<tr><td>${p[5] || l}</td><td class="l">${p[4] || ''}</td><td>${fmt(x.nm3)}</td><td>${p[0] == null ? 'calc' : fmt(p[0])}</td>${dlt(x.nm3, p[0], 0)}<td>${fmt(x.T, 0)}</td><td>${p[1] == null ? '' : fmt(p[1])}</td><td>${fmt(x.P, 3)}</td>` +
-        SPS.map(s => `<td title="${p[3] ? 'PDF ' + p[3][s] : ''}">${x.nm3 > 0 ? fmt(x.pct[s], 2) : ''}</td>`).join('') + `<td>${x.lhv > 0.5 ? fmt(x.lhv) : ''}</td>${dlt(x.nm3, rf && rf.nm3, 0)}</tr>`;
-      if (p[3]) h += `<tr><td></td><td class="l" style="color:var(--mute)">PDF composition</td><td colspan="6"></td>${SPS.map(s => `<td style="color:var(--mute)">${p[3][s] != null ? fmt(p[3][s], 2) : ''}</td>`).join('')}<td colspan="2"></td></tr>`;
-      csv.push([p[5] || l, p[4] || '', x.nm3.toFixed(0), p[0] ?? '', x.T.toFixed(1), p[1] ?? '', x.P.toFixed(3), ...SPS.map(s => x.pct[s].toFixed(3)), x.lhv.toFixed(0)].join(','));
-    } }
+  // streams across, properties down (like a PFD stream table)
+  const cols = rows.flatMap(([sec, ls]) => ls.map(l => ({ sec, l, x: L[l], p: PD[l] || [], rf: ref.L[l] })));
+  const td = v => `<td>${v}</td>`, mt = v => `<td class="pm">${v}</td>`;
+  let h = '<thead><tr><th class="fx">Section</th>' + rows.map(([sec, ls]) => `<th class="sg" colspan="${ls.length}">${sec}</th>`).join('') + '</tr>' +
+    '<tr><th class="fx">Line</th>' + cols.map(c => `<th>${c.p[5] || c.l}</th>`).join('') + '</tr>' +
+    '<tr><th class="fx">Stream</th>' + cols.map(c => `<th class="sn">${c.p[4] || ''}</th>`).join('') + '</tr></thead><tbody>';
+  const GR = (lab, f, cls = '') => { h += `<tr class="${cls}"><td class="fx">${lab}</td>` + cols.map(f).join('') + '</tr>'; };
+  GR('Flow, Nm³/h', c => td(fmt(c.x.nm3)));
+  GR('PDF, Nm³/h', c => mt(c.p[0] == null ? 'calc' : fmt(c.p[0])), 'pr');
+  GR('Δ vs PDF', c => dlt(c.x.nm3, c.p[0], 0));
+  GR('Temperature, °C', c => td(fmt(c.x.T, 0)));
+  GR('PDF, °C', c => mt(c.p[1] == null ? '' : fmt(c.p[1])), 'pr');
+  GR('Pressure, barg', c => td(fmt(c.x.P, 3)));
+  for (const sp of SPS) {
+    GR(`${sub(sp)}, %`, c => td(c.x.nm3 > 0 ? fmt(c.x.pct[sp], 2) : ''));
+    if (cols.some(c => c.p[3] && c.p[3][sp] != null)) GR('PDF', c => mt(c.p[3] && c.p[3][sp] != null ? fmt(c.p[3][sp], 2) : ''), 'pr');
+  }
+  GR('LHV, kcal/Nm³', c => td(c.x.lhv > 0.5 ? fmt(c.x.lhv) : ''));
+  GR(`Flow vs ${refName}`, c => dlt(c.x.nm3, c.rf && c.rf.nm3, 0));
+  for (const c of cols) csv.push([c.p[5] || c.l, c.p[4] || '', c.x.nm3.toFixed(0), c.p[0] ?? '', c.x.T.toFixed(1), c.p[1] ?? '', c.x.P.toFixed(3), ...SPS.map(s => c.x.pct[s].toFixed(3)), c.x.lhv.toFixed(0)].join(','));
   $('tg').innerHTML = h + '</tbody>';
   // solids
   const S = r.S;
-  let s = `<thead><tr><th>Line</th><th class="l">Stream</th><th>t/h</th><th>PDF</th><th>Δ</th><th>°C</th><th>PDF</th><th>Metal. %</th><th>PDF</th><th>C %</th><th>PDF</th><th>Fe met %</th><th>FeO %</th><th>Fe tot %</th></tr></thead><tbody>`;
-  for (const l of ['914', '915', '931', '933', '950']) { const x = S[l], p = PDS[l];
-    s += `<tr><td>${l}</td><td class="l">${p[4]}</td><td>${fmt(x.t, 1)}</td><td>${fmt(p[0], 1)}</td>${dlt(x.t, p[0], 1)}<td>${fmt(x.T, 0)}</td><td>${fmt(p[1])}</td><td>${x.M != null ? fmt(x.M, 2) : ''}</td><td>${p[2] ?? ''}</td><td>${x.C != null ? fmt(x.C, 2) : ''}</td><td>${p[3] ?? ''}</td><td>${x.Fe != null ? fmt(x.Fe, 2) : ''}</td><td>${x.FeO != null ? fmt(x.FeO, 2) : ''}</td><td>${x.FeT != null ? fmt(x.FeT, 2) : ''}</td></tr>`; }
+  const SL = ['914', '915', '931', '933', '950'].map(l => ({ l, x: S[l], p: PDS[l] }));
+  const sd = v => `<td>${v}</td>`, sm = v => `<td class="pm">${v}</td>`, ov = (v, d) => v != null ? fmt(v, d) : '';
+  let s = '<thead><tr><th class="fx">Line</th>' + SL.map(c => `<th>${c.l}</th>`).join('') + '</tr><tr><th class="fx">Stream</th>' + SL.map(c => `<th class="sn">${c.p[4]}</th>`).join('') + '</tr></thead><tbody>';
+  const SR = (lab, f, cls = '') => { s += `<tr class="${cls}"><td class="fx">${lab}</td>` + SL.map(f).join('') + '</tr>'; };
+  SR('Flow, t/h', c => sd(fmt(c.x.t, 1)));
+  SR('PDF, t/h', c => sm(fmt(c.p[0], 1)), 'pr');
+  SR('Δ vs PDF', c => dlt(c.x.t, c.p[0], 1));
+  SR('Temperature, °C', c => sd(fmt(c.x.T, 0)));
+  SR('PDF, °C', c => sm(fmt(c.p[1])), 'pr');
+  SR('Metallization, %', c => sd(ov(c.x.M, 2)));
+  SR('PDF', c => sm(c.p[2] ?? ''), 'pr');
+  SR('Carbon, %', c => sd(ov(c.x.C, 2)));
+  SR('PDF', c => sm(c.p[3] ?? ''), 'pr');
+  SR('Metallic Fe, %', c => sd(ov(c.x.Fe, 2)));
+  SR('FeO, %', c => sd(ov(c.x.FeO, 2)));
+  SR('Total Fe, %', c => sd(ov(c.x.FeT, 2)));
   $('ts').innerHTML = s + '</tbody>';
   // water & utilities
   const K = r.K;
