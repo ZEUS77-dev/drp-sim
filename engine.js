@@ -63,6 +63,23 @@
     product: [[17.75, 0.37], [14.25, 18.60], [11.0, 67.66], [7.9, 11.18], [5.15, 1.13], [2.5, 1.03]]
   };
   // Ergun pressure drop through the reduction zone, marched from stockline (x=0) to bustle (x=1)
+  // desulfurization unit DSV-1/2/3 (P&ID 3821-M5-012A Rev 6): ZnO beds between the cold and hot feed gas coils, vessels in
+  // parallel, manual bypass. Ergun over the layered bed (top to bottom: 20 mm Al balls 150 mm, 4.7 mm ZnO extrudates, 20 mm Al
+  // balls 150 mm, 50 mm Al balls 100 mm); cal.fDS lumps nozzles, distributor and grating, fitted to 97.5 mbar per vessel at
+  // 238,000 Nm3/h feed gas with 87 % through two vessels (plant: 85-110 mbar).
+  function dsUnit(I, cal, gas, T, P) {
+    const nV = Math.max(1, Math.round(I.dsN || 2)), frac = Math.min(1, Math.max(0, (I.dsFrac ?? 87) / 100));
+    const nIn = tot(gas) * frac / nV; // kmol/h per vessel
+    if (nIn <= 0) return { dP: 0, u: 0, Q: 0, nV, frac };
+    const TK = T + 273.15, Pa = (P + PATM) * 1e5, A = Math.PI / 4 * I.dsD ** 2;
+    const y = {}; const nt = tot(gas); for (const k in gas) y[k] = gas[k] / nt;
+    const M = mwMix(y), mu = muMix(y, T), rho = Pa * M / (8314.46 * TK), u = nIn / 3600 * 8314.46 * TK / Pa / A;
+    const L = I.dsLD || 2, dz = I.dsDz / 1000, dSV = 1.5 * dz * (L * dz) / (L * dz + dz / 2); // surface-volume equivalent diameter of a cylinder
+    const layers = [[0.150, 0.020, 0.40], [I.dsHz, dSV, I.dsEps], [0.150, 0.020, 0.40], [0.100, 0.050, 0.42]];
+    let dP = 0; for (const [h, d, eps] of layers) dP += h * (150 * mu * u * (1 - eps) ** 2 / (eps ** 3 * d * d) + 1.75 * rho * u * u * (1 - eps) / (eps ** 3 * d));
+    return { dP: (cal.fDS || 1) * (I.dsFoul || 1) * dP / 1e5, u, Q: nIn * NM3, nV, frac };
+  }
+
   function ergun(I, cal, gTop, Ttop, gBot, Tb, Ptop) {
     const A = Math.PI / 4 * I.rzD ** 2, N = 40, dz = I.rzH / N, prof = [];
     const yT = {}, yB = {}, nT = tot(gTop), nB = tot(gBot);
@@ -93,10 +110,11 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.225782,
+    fDS: 1.6659,
+    fPox: 0.225783,
     dT1: 86.6011,
-    dT2: 33.0264,
-    bustleLoss: 2.60116e+07,
+    dT2: 33.0272,
+    bustleLoss: 2.60362e+07,
     phiRef: 0.332269,
     Ktop: 1.24874,
     furnLoss: 1.03456e+07,
@@ -109,11 +127,11 @@
     lowLoss: 9.8514,
     rcT: 122.355,
     etaP: 0.733017,
-    boxLoss: 7.83805e+07,
+    boxLoss: 7.92413e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [297306, 252681, 161804, 28244.8, 197737],
-    hrLoss: 2.41334e+07,
+    UA: [297293, 252665, 161795, 28243.1, 197724],
+    hrLoss: 2.48432e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
@@ -126,11 +144,11 @@
     dPpre: 0.045,
     dPmix: 0.01,
     pwOther: 3.86764e+07,
-    mcwBase: 2.11434e+07,
+    mcwBase: 2.10938e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.43509e+08,
-    QpwD: 2.95172e+08,
+    QrefD: 6.4278e+08,
+    QpwD: 2.95173e+08,
     QmcwD: 2.26948e+07
   };
 
@@ -138,7 +156,8 @@
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
+    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -333,7 +352,9 @@
       const Pbo = Pbustle + dPport;
       PrefOut = Pbo + cal.dPrb * refFlowRatio ** 2;
       const PrefIn = PrefOut + cal.dPref * feedFlowRatio ** 2;
-      const Ppre = PrefIn + cal.dPpre * feedFlowRatio ** 2;
+      const PdsOut = PrefIn + cal.dPpre * feedFlowRatio ** 2 / 2; // DS unit sits midway through the feed gas preheater
+      const ds = dsUnit(I, cal, feed, TfgMid, PdsOut);
+      const Ppre = PrefIn + cal.dPpre * feedFlowRatio ** 2 + ds.dP;
       Pd = Ppre + cal.dPmix * feedFlowRatio ** 2;
 
       // ---- shaft furnace ----
@@ -480,7 +501,7 @@
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
+      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -568,7 +589,7 @@
       refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
       oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
       ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
-      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.PdC + PATM, PdReq: R.Pd, Pthr: R.PdC - R.Pd,
+      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.PdC + PATM, PdReq: R.Pd, Pthr: R.PdC - R.Pd, dsDP: 1000 * R.ds.dP, dsU: R.ds.u, dsQ: R.ds.Q, dsN: R.ds.nV, dsFrac: 100 * R.ds.frac, dsT: R.TfgMid,
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
@@ -662,6 +683,8 @@
     chk(K.Tsuct > 83, 'warn', `Compressor suction ${K.Tsuct.toFixed(0)} °C above max 83 °C (line 32).`);
     chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
     chk(I.PdOn && K.Pthr < -0.005, 'alarm', `Set compressor discharge ${(+I.PdSet).toFixed(3)} barg is below the ${K.PdReq.toFixed(3)} barg the loop needs at this flow: the process gas flow cannot be delivered.`);
+    chk(I.dsN > 2, 'warn', `All three desulfurization vessels in service: no standby vessel.`);
+    chk(K.dsDP > 150, 'warn', `Desulfurization vessel ΔP ${K.dsDP.toFixed(0)} mbar, well above the 85–110 mbar normally seen.`);
     chk(K.Pd > 2.454, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.454 barg (line 4).`);
     chk(K.compQ > 244639, 'alarm', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet maximum 244,639 (case A).`);
     chk(K.compQ > 232876 && K.compQ <= 244639, 'warn', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet normal 232,876.`);
