@@ -443,7 +443,7 @@ code{font-size:13px}
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
+    procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -568,7 +568,7 @@ code{font-size:13px}
     // tear variables (start at design)
     let top = { n: fromNm3({ CO: 18.32, CO2: 14.94, H2: 36.80, H2O: 25.34, CH4: 2.77, N2: 1.83 }, REF.top), T: 355 };
     let TairHot = 648, TfgPre = 556, TngPre = 382, TfgMid = cal.TmidFG, TairCold = 251, TfgMix = 138;
-    let Tpc = I.Tsw + 2, Gb_ratio = 1;
+    let Tpc = I.TpcOn ? I.TpcSet : I.Tsw + 2, Gb_ratio = 1;
     let RES = {};
     let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
 
@@ -576,7 +576,7 @@ code{font-size:13px}
       const topPrev = tot(top.n);
       // ---- top gas scrubber ----
       const topFlowRatio = tot(top.n) * NM3 / REF.top;
-      const Pscr = I.Ptop - cal.dPscrub * topFlowRatio ** 2;
+      const Pscr = I.PscrOn ? I.PscrSet : I.Ptop - cal.dPscrub * topFlowRatio ** 2; // scrubber pressure: set directly or top pressure minus scrubber drop
       const PscrA = Pscr + PATM;
       const Tfs = Tpc + 5;
       const yPS = Math.min(psat(I.Tps) / PscrA, 0.9), yFS = Math.min(psat(Tfs) / PscrA, 0.9);
@@ -746,7 +746,7 @@ code{font-size:13px}
       const swCp = 4.0 * 1025; // kJ/m3K
       const TswOutPW = I.Tsw + Qpw / (I.swPW * swCp);
       const TpcNew = I.Tsw + 2 * (Qpw / QpwD) * Math.sqrt(8748 / Math.max(I.swPW, 1));
-      Tpc = Tpc + 0.6 * (TpcNew - Tpc);
+      Tpc = I.TpcOn ? I.TpcSet : Tpc + 0.6 * (TpcNew - Tpc); // cold process water: set directly or from sea water
       const pwFlow = 1922.8 * (Qpw / QpwD);
       const TpwHot = Tpc + Qpw / (Math.max(pwFlow, 1) * 4186);
       // MCW
@@ -912,6 +912,7 @@ code{font-size:13px}
     // alarms vs balance maxima & operating guidance
     const A = R.warn.slice();
     const chk = (cond, lvl, msg) => { if (cond) A.push({ lvl, msg }); };
+    chk(I.PscrOn && I.PscrSet >= I.Ptop, 'warn', `Scrubber pressure ${(+I.PscrSet).toFixed(3)} barg is not below furnace top pressure ${(+I.Ptop).toFixed(3)} barg.`);
     chk(R.infeasible, 'alarm', 'Process gas demand exceeds available top gas: top gas fuel driven to minimum. Reduce process gas flow (FC on line 112) or raise reducing gas generation.');
     chk(K.Tb > 1050, 'alarm', `Bustle gas ${K.Tb.toFixed(0)} °C above design max 1050 °C (line 13).`);
     chk(K.Tb > 1000 && K.Tb <= 1050, 'warn', `Bustle gas ${K.Tb.toFixed(0)} °C: clustering/sticking risk above ~1000 °C.`);
@@ -999,6 +1000,8 @@ const G = [
     ['recycle', 'Compressor recycle', 'Nm³/h', 0, 40000, 100, 'Line 5/10 · TDC-A04 / FV-A58 (inferred); 0 in 2018 design'],
     ['superNG', 'NG superheat to compressor suction', 'Nm³/h', 0, 8000, 10, 'Line 31 · from NG preheater, holds suction temperature (line 32)'],
     ['Tps', 'Process gas leaving scrubber', '°C', 50, 78, 0.1, 'Line 2, sets saturation H₂O (drives K-factor)'],
+    ['PscrOn', 'Set scrubber pressure directly', 'bool', 0, 1, 1, 'Off: furnace top pressure minus the scrubber pressure drop'],
+    ['PscrSet', 'Scrubber pressure', 'barg', 0, 0.674, 0.001, 'Process gas and top gas fuel leave at this pressure; sets their saturation H₂O and the compressor suction'],
     ['feedNG', 'NG to feed gas mixer', 'Nm³/h', 20000, 34000, 10, 'Line 16 · FC-A22 at MX-A55, HHRU product']]],
   ['Reformer & combustion', [
     ['Tref', 'Reformed gas temperature', '°C', 900, 1000, 0.5, 'Line 9 · fuel trim via FC-B06 / PC-B08'],
@@ -1061,6 +1064,8 @@ const G = [
     ['ejAir', 'Ejector stack air', 'Nm³/h', 250000, 521500, 500, 'Line 28 · CP-C11']]],
   ['Water circuits', [
     ['Tsw', 'Sea water supply', '°C', 20, 38, 0.1, 'Line 557'],
+    ['TpcOn', 'Set cold process water temperature directly', 'bool', 0, 1, 1, 'Off: sea water temperature plus the cooler rise at the scrubber heat load'],
+    ['TpcSet', 'Cold process water temperature', '°C', 15, 55, 0.1, 'To the scrubber; top gas fuel leaves 5 K warmer, saturated'],
     ['swPW', 'Sea water to process water HX', 'm³/h', 5000, 12000, 10, 'Line 538 · HE-E44'],
     ['swMCW', 'Sea water to MCW HX', 'm³/h', 500, 1002, 5, 'Line 595']]],
   ['Operating limits & lab data', [
@@ -1095,6 +1100,9 @@ function syncCtl() {
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
   { const on = inp.prodT > 0; $('n_oxide').disabled = on; $('w_scaleGas').style.opacity = on ? '' : '.5'; $('n_scaleGas').disabled = !on;
+    for (const [sw, v, get, u, dd] of [['PscrOn', 'PscrSet', r => r.raw.Pscr, 'barg', 3], ['TpcOn', 'TpcSet', r => r.raw.Tpc, '°C', 1]]) {
+      const set = !!inp[sw]; $('n_' + v).disabled = !set;
+      if (last) $('d_' + v).textContent = set ? `set directly · design ${fmt(DEF[v], dd)} ${u}` : `off · now calculated ${fmt(get(last), dd)} ${u}`; }
     $('d_prodT').textContent = `${on ? 'on' : 'off'} · design discharge ${fmt(DDISCH, 1)} t/h`;
     $('d_oxide').textContent = on ? `solved for ${fmt(inp.prodT, 1)} t/h discharge` : `design ${fmt(DEF.oxide, DD('oxide'))}`; }
   $('nchg').textContent = n ? `${n} input${n > 1 ? 's' : ''} changed from design` : 'Design case';

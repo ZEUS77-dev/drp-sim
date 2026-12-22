@@ -138,7 +138,7 @@
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
+    procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -263,7 +263,7 @@
     // tear variables (start at design)
     let top = { n: fromNm3({ CO: 18.32, CO2: 14.94, H2: 36.80, H2O: 25.34, CH4: 2.77, N2: 1.83 }, REF.top), T: 355 };
     let TairHot = 648, TfgPre = 556, TngPre = 382, TfgMid = cal.TmidFG, TairCold = 251, TfgMix = 138;
-    let Tpc = I.Tsw + 2, Gb_ratio = 1;
+    let Tpc = I.TpcOn ? I.TpcSet : I.Tsw + 2, Gb_ratio = 1;
     let RES = {};
     let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
 
@@ -271,7 +271,7 @@
       const topPrev = tot(top.n);
       // ---- top gas scrubber ----
       const topFlowRatio = tot(top.n) * NM3 / REF.top;
-      const Pscr = I.Ptop - cal.dPscrub * topFlowRatio ** 2;
+      const Pscr = I.PscrOn ? I.PscrSet : I.Ptop - cal.dPscrub * topFlowRatio ** 2; // scrubber pressure: set directly or top pressure minus scrubber drop
       const PscrA = Pscr + PATM;
       const Tfs = Tpc + 5;
       const yPS = Math.min(psat(I.Tps) / PscrA, 0.9), yFS = Math.min(psat(Tfs) / PscrA, 0.9);
@@ -441,7 +441,7 @@
       const swCp = 4.0 * 1025; // kJ/m3K
       const TswOutPW = I.Tsw + Qpw / (I.swPW * swCp);
       const TpcNew = I.Tsw + 2 * (Qpw / QpwD) * Math.sqrt(8748 / Math.max(I.swPW, 1));
-      Tpc = Tpc + 0.6 * (TpcNew - Tpc);
+      Tpc = I.TpcOn ? I.TpcSet : Tpc + 0.6 * (TpcNew - Tpc); // cold process water: set directly or from sea water
       const pwFlow = 1922.8 * (Qpw / QpwD);
       const TpwHot = Tpc + Qpw / (Math.max(pwFlow, 1) * 4186);
       // MCW
@@ -607,6 +607,7 @@
     // alarms vs balance maxima & operating guidance
     const A = R.warn.slice();
     const chk = (cond, lvl, msg) => { if (cond) A.push({ lvl, msg }); };
+    chk(I.PscrOn && I.PscrSet >= I.Ptop, 'warn', `Scrubber pressure ${(+I.PscrSet).toFixed(3)} barg is not below furnace top pressure ${(+I.Ptop).toFixed(3)} barg.`);
     chk(R.infeasible, 'alarm', 'Process gas demand exceeds available top gas: top gas fuel driven to minimum. Reduce process gas flow (FC on line 112) or raise reducing gas generation.');
     chk(K.Tb > 1050, 'alarm', `Bustle gas ${K.Tb.toFixed(0)} °C above design max 1050 °C (line 13).`);
     chk(K.Tb > 1000 && K.Tb <= 1050, 'warn', `Bustle gas ${K.Tb.toFixed(0)} °C: clustering/sticking risk above ~1000 °C.`);
