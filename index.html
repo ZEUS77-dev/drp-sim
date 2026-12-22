@@ -1071,7 +1071,7 @@ const hist = [];
 const dec = s => (String(s).split('.')[1] || '').length;
 
 const DD = id => Math.min(dec(META[id][5]), 3);
-$('ctl').innerHTML = G.map(([g, fs], i) => `<details ${i < 2 ? 'open' : ''} data-g="${i}"><summary><span>${g}</span><em id="gc${i}"></em></summary>` + fs.map(([id, lab, u, mn, mx, st, tag]) =>
+$('ctl').innerHTML = G.map(([g, fs], i) => `<details data-g="${i}"><summary><span>${g}</span><em id="gc${i}"></em></summary>` + fs.map(([id, lab, u, mn, mx, st, tag]) =>
   `<div class="f" id="w_${id}" data-s="${esc((g + ' ' + lab + ' ' + tag).toLowerCase())}" title="${esc(tag)} · range ${fmt(mn, DD(id))} to ${fmt(mx, DD(id))} ${u}"><label for="n_${id}">${lab}</label>
   <div class="in"><input type="number" inputmode="decimal" id="n_${id}" min="${mn}" max="${mx}" step="${st}"><i>${u === '–' ? '' : u}</i></div>
   <button class="rs" type="button" data-id="${id}" title="Back to design ${fmt(DEF[id], DD(id))}" aria-label="Reset ${lab}">↺</button>
