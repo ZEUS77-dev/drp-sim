@@ -1,7 +1,7 @@
 // Fit engine calibration constants so the default inputs reproduce the Rev C design balance.
 const E = require('./engine.js').MidrexSim;
 const U = E.util;
-let cal = Object.assign({}, E.CAL, { UA: [5e5, 3e5, 3e5, 3e4, 5e5], QrefD: 126.9 * 4.1868e6 });
+let cal = Object.assign({}, E.CAL);
 
 const T = [ // [param, getter, target, step]
   ['dT1', r => r.L['116'].pct.CH4, 1.42, 5],
@@ -16,6 +16,9 @@ const T = [ // [param, getter, target, step]
   ['rcT', r => r.K.Tsuct, 73, 5],
   ['etaP', r => r.K.Tdis, 172, 0.02],
   ['boxLoss', r => r.K.ngFuel, 3874, 1e6],
+  ['fErg', r => r.K.dPfurn, 1.145, 0.05],
+  ['kPort', r => r.K.dPport, 0.054, 0.2],
+  ['hrLoss', r => r.K.TflueOut, 408, 1e6],
 ];
 function run(c) { return E.simulate({}, c); }
 function sweep(targets, c, n) {
@@ -28,7 +31,7 @@ function sweep(targets, c, n) {
 }
 // stage 1: heat recovery frozen at design temperatures
 cal.freezeHR = true;
-sweep(T, cal, 4);
+sweep(T, cal, 3);
 let r = run(cal), R = r.raw;
 cal.QrefD = R.ref.duty;
 // UA from design temperatures, flue temperatures marched from duties
@@ -39,7 +42,7 @@ for (const [c, ti, to] of steps) {
   const Q = U.Hstream(c, to) - U.Hstream(c, ti); const Tout = U.TfromH(fl, U.Hstream(fl, Tf) - Q, Tf - 100);
   UA.push(U.uaFromDesign(fl, Tf, Tout, c, ti, to)); console.log('HX', Tf.toFixed(1), '->', Tout.toFixed(1), 'Q GJ/h', (Q / 1e6).toFixed(2)); Tf = Tout;
 }
-cal.UA = UA;
+if (process.argv[2] === 'full') cal.UA = UA;
 cal.hrLoss = U.Hstream(fl, Tf) - U.Hstream(fl, 408);
 cal.freezeHR = false;
 // stage 2: unfrozen, refine

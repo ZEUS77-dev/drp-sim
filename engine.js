@@ -50,6 +50,39 @@
   function lhvMix(n) { let h = 0; for (const k in n) if (LHV[k]) h += n[k] * LHV[k]; return h; } // kJ/h
   function mwMix(n) { let m = 0; for (const k in n) m += n[k] * MW[k]; return m / tot(n); }
   function psat(T) { return Math.pow(10, 8.07131 - 1730.63 / (233.426 + T)) / 750.062; } // bar
+  // gas viscosity: Sutherland per species, Herning-Zipperer mixing (Pa s)
+  const SUTH = { H2: [8.76e-6, 293.85, 72], CO: [1.72e-5, 288.15, 118], CO2: [1.48e-5, 293.15, 240], N2: [1.781e-5, 300.55, 111],
+    O2: [2.018e-5, 292.25, 127], H2O: [1.12e-5, 350, 1064], CH4: [1.20e-5, 273.15, 198], C2H6: [0.90e-5, 273.15, 252], C3H8: [0.80e-5, 273.15, 278], C4H10: [0.70e-5, 273.15, 330], C5H12: [0.65e-5, 273.15, 350], C6H14: [0.60e-5, 273.15, 380] };
+  function muMix(n, T) { const TK = T + 273.15; let a = 0, b = 0; for (const k in n) { if (!n[k]) continue; const [m0, T0, S] = SUTH[k];
+      const mu = m0 * Math.pow(TK / T0, 1.5) * (T0 + S) / (TK + S), w = n[k] * Math.sqrt(MW[k]); a += w * mu; b += w; } return a / b; }
+  // Sauter mean diameter from a sieve analysis [[mid size mm, wt %], ...]
+  function d32(sieve) { let W = 0, s = 0; for (const [d, w] of sieve) { W += w; s += w / d; } return W / s; }
+  const SIEVE = {
+    oxide: [[17.5, 8.47], [14.25, 52.17], [11.0, 34.48], [8.75, 3.87], [7.15, 0.52], [5.5, 0.18], [3.0, 0.28]],
+    product: [[17.75, 0.37], [14.25, 18.60], [11.0, 67.66], [7.9, 11.18], [5.15, 1.13], [2.5, 1.03]]
+  };
+  // Ergun pressure drop through the reduction zone, marched from stockline (x=0) to bustle (x=1)
+  function ergun(I, cal, gTop, Ttop, gBot, Tb, Ptop) {
+    const A = Math.PI / 4 * I.rzD ** 2, N = 40, dz = I.rzH / N, prof = [];
+    const yT = {}, yB = {}, nT = tot(gTop), nB = tot(gBot);
+    for (const k of SP) { yT[k] = (gTop[k] || 0) / nT; yB[k] = (gBot[k] || 0) / nB; }
+    const Tx = x => Ttop + (Tb - Ttop) * (1 - Math.exp(-x / 0.2)) / (1 - Math.exp(-5));
+    let P = (Ptop + PATM) * 1e5, maxR = 0, xMax = 0, dpVisc = 0, dpIner = 0;
+    for (let i = 0; i <= N; i++) {
+      const x = i / N, T = Tx(x), TK = T + 273.15;
+      const y = {}; for (const k of SP) y[k] = yT[k] + (yB[k] - yT[k]) * x;
+      const nf = (nT + (nB - nT) * x) / 3600; // kmol/s
+      const M = mwMix(y), mu = muMix(y, T), rho = P * M / (8314.46 * TK), u = nf * 8314.46 * TK / P / A;
+      const d = (I.dOx + (I.dProd - I.dOx) * x) / 1000 * I.phi, eps = I.epsOx + (I.epsProd - I.epsOx) * x;
+      const fv = 150 * mu * u * (1 - eps) ** 2 / (eps ** 3 * d * d), fi = 1.75 * rho * u * u * (1 - eps) / (eps ** 3 * d);
+      const grad = cal.fErg * (fv + fi); // Pa/m
+      const wt = (I.bdOx + (I.bdProd - I.bdOx) * x) * 1000 * 9.81; // burden weight, Pa/m
+      const r = grad / wt; if (r > maxR) { maxR = r; xMax = x; }
+      prof.push({ z: I.rzH * (1 - x), x, T, P: P / 1e5 - PATM, u, rho, mu, d: d * 1000 / I.phi, eps, grad, ratio: r });
+      if (i < N) { P += grad * dz; dpVisc += cal.fErg * fv * dz; dpIner += cal.fErg * fi * dz; }
+    }
+    return { dP: P / 1e5 - PATM - Ptop, Pb: P / 1e5 - PATM, prof, maxR, zMax: I.rzH * (1 - xMax), uBot: prof[N].u, uTop: prof[0].u, viscFrac: dpVisc / (dpVisc + dpIner), A };
+  }
   function hSol(m, T) { let h = 0; for (const k in m) h += m[k] * 1000 * (SOL[k].hf + SOL[k].cp * (T - 25)); return h; } // m in t/h -> kJ/h
   function cpSol(m) { let c = 0; for (const k in m) c += m[k] * 1000 * SOL[k].cp; return c; }
   const lnK1 = TK => 30.114 - 26830 / TK;          // CH4 + H2O = CO + 3H2 (bar^2)
@@ -59,13 +92,13 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    dT1: 74.4997,
-    dT2: -20.6803,
-    bustleLoss: 11304500,
-    botSealUp: 273.329,
+    dT1: 74.4496,
+    dT2: -20.6805,
+    bustleLoss: 11304400,
+    botSealUp: 273.337,
     phiRef: 0.463392,
     Ktop: 1.06586,
-    furnLoss: -19470400,
+    furnLoss: -19470300,
     kMet: 2.46707,
     Minf: 0.995,
     aB: 0.27,
@@ -74,21 +107,22 @@
     dTrz: 80,
     lowLoss: 43.5484,
     rcT: 122.355,
-    etaP: 0.824267,
-    boxLoss: 56640200,
+    etaP: 0.824752,
+    boxLoss: 56640000,
     dTbox: 230,
     dTflue: 25,
     UA: [255195, 244922, 160927, 19467.9, 199532],
-    hrLoss: 10278800,
+    hrLoss: 9673040,
     TmidFG: 330,
     dPscrub: 0.088,
     dPme: 0.015,
-    dPfurn: 1.145,
+    fErg: 0.514761,
+    kPort: 4.92068,
     dPbo: 0.054,
     dPref: 0.247,
     dPpre: 0.057,
     dPmix: 0.017,
-    pwOther: 54659000,
+    pwOther: 54658800,
     mcwBase: 21352100,
     mkOther: 64.97,
     metE: 60000,
@@ -104,7 +138,11 @@
     feedNG: 36936, Tref: 920, enrichNG: 4781, o2: 1115,
     flueO2: 1.42, auxNG: 540, auxAir: 6489, Tamb: 28, hrSP: 1150, ejAir: 515859, sealFlue: 13054,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
-    hdri: 100, reox: 1.0
+    hdri: 100, reox: 1.0,
+    h2Feed: 0, h2FeedT: 25, h2Bustle: 0, h2BustleT: 25,
+    rzH: 12.156, rzD: 6.73, epsOx: 0.38, epsProd: 0.38, phi: 0.90,
+    dOx: +d32(SIEVE.oxide).toFixed(2), dProd: +d32(SIEVE.product).toFixed(2), bdOx: 2.35, bdProd: 1.74,
+    nPortA: 90, dPortA: 98, nPortB: 90, dPortB: 127
   };
 
   // ---------- unit models ----------
@@ -192,6 +230,7 @@
     const nUS = fromNm3(COMP.wetSeal, I.upperSeal), nBS = fromNm3(COMP.drySeal, cal.botSealUp);
     const nEN = fromNm3(COMP.ngRaw, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
     const nFeedNG = fromNm3(COMP.ngFeed, I.feedNG);
+    const nH2F = { H2: I.h2Feed / NM3 }, nH2B = { H2: I.h2Bustle / NM3 };
     const nAuxNG = fromNm3(COMP.ngRaw, I.auxNG), nAuxAir = fromNm3(COMP.air, I.auxAir);
 
     // tear variables (start at design)
@@ -230,8 +269,8 @@
       const Wcomp = (Hstream(suct, Tdis) - Hstream(suct, Tsuct)) / 0.97 / 3600; // kW
 
       // ---- feed gas mixer ----
-      const feed = add(proc, nFeedNG);
-      TfgMix = TfromH(feed, Hstream(proc, Tdis) + Hstream(nFeedNG, 25), 140);
+      const feed = add(proc, nFeedNG, nH2F);
+      TfgMix = TfromH(feed, Hstream(proc, Tdis) + Hstream(nFeedNG, 25) + Hstream(nH2F, I.h2FeedT), 140);
       const feedFlowRatio = tot(feed) * NM3 / 211752;
 
       // ---- reformer ----
@@ -239,15 +278,20 @@
       const refFlowRatio = tot(ref.out.n) * NM3 / 288303;
 
       // ---- bustle: enrichment NG + O2 injection ----
-      const mixIn = add(ref.out.n, nEN, nO2);
+      const mixIn = add(ref.out.n, nEN, nO2, nH2B);
       const bn = burnFrac(mixIn, nO2.O2 || 0);
-      const Hb = Hstream(ref.out.n, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 39) - cal.bustleLoss;
+      const Hb = Hstream(ref.out.n, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 39) + Hstream(nH2B, I.h2BustleT) - cal.bustleLoss;
       const Tb = TfromH(bn, Hb, 930);
       const Gb = tot(bn); Gb_ratio = Gb * NM3 / 293260;
 
       // ---- pressures (quadratic in flow) ----
-      Pbustle = I.Ptop + cal.dPfurn * Math.pow(Gb_ratio, 1.8);
-      const Pbo = Pbustle + cal.dPbo * Gb_ratio ** 2;
+      const erg = ergun(I, cal, top.n, top.T, add(bn, nTZ, nCZ, nBS), Tb, I.Ptop);
+      Pbustle = erg.Pb;
+      const aPort = Math.PI / 4 * (I.nPortA * (I.dPortA / 1000) ** 2 + I.nPortB * (I.dPortB / 1000) ** 2);
+      const rhoB = (Pbustle + PATM) * 1e5 * mwMix(bn) / (8314.46 * (Tb + 273.15));
+      const vPort = Gb / 3600 * 8314.46 * (Tb + 273.15) / ((Pbustle + PATM) * 1e5) / aPort;
+      const dPport = cal.kPort * 0.5 * rhoB * vPort * vPort / 1e5;
+      const Pbo = Pbustle + dPport;
       PrefOut = Pbo + 0.005;
       const PrefIn = PrefOut + cal.dPref * feedFlowRatio ** 2;
       const Ppre = PrefIn + cal.dPpre * feedFlowRatio ** 2;
@@ -396,7 +440,7 @@
       const quenchLoss = 0.12 * hbi;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
+      RES = { erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, dilNm3, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -450,6 +494,8 @@
     L['209'] = g(R.stack, R.Tstack, 0);
     L['431'] = g(R.ejA, I.Tamb + 6, 0.096);
     L['493'] = g(R.nO2, 39, 3.067);
+    L['H2F'] = g(R.nH2F, I.h2FeedT, R.Pd);
+    L['H2B'] = g(R.nH2B, I.h2BustleT, R.Pbustle + R.dPport);
     L['233'] = g(R.nUS, 42, 0.393);
 
     const ngTotal = I.feedNG + R.xNG + I.auxNG + I.enrichNG + I.tzNG + I.czNG;
@@ -477,7 +523,13 @@
       solidsPonds: R.solidsWater, Pd: R.Pd, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
       fuelFromNG: 100 * lhvMix(R.fr.ngF) / Math.max(lhvMix(R.fr.fuel), 1), rCap: R.rCap, etaEq: 100 * R.etaEq,
       oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
-      iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre
+      iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre,
+      dPfurn: R.erg.dP, dPgrad: 1e5 * R.erg.dP / I.rzH / 1000, drag: 100 * R.erg.maxR, zDrag: R.erg.zMax, uBot: R.erg.uBot, uTop: R.erg.uTop, viscFrac: 100 * R.erg.viscFrac,
+      vPort: R.vPort, dPport: R.dPport, Pbo: R.Pbustle + R.dPport,
+      h2Total: I.h2Feed + I.h2Bustle, h2Nm3t: (I.h2Feed + I.h2Bustle) / prod,
+      h2Gcalt: (I.h2Feed + I.h2Bustle) / NM3 * LHV.H2 / 4.1868e6 / prod,
+      energyGcalt: ngLHV / prod + (I.h2Feed + I.h2Bustle) / NM3 * LHV.H2 / 4.1868e6 / prod,
+      co2t: ((R.stack.CO2 || 0) + atoms(scale(R.tgf, 1 - R.beta)).C) * 44.01 / 1000 / prod
     };
     const S = {
       '914': { t: I.oxide, T: 25 }, '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
@@ -522,8 +574,12 @@
     chk(I.tzNG > 6563, 'alarm', 'Transition zone NG above max 6,563 Nm³/h.');
     chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
     chk(K.Pd > 2.39, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.39 barg.`);
+    chk(K.drag > 85, 'alarm', `Gas drag reaches ${K.drag.toFixed(0)} % of burden weight at ${K.zDrag.toFixed(1)} m above the bustle: high risk of burden hanging or fluidization.`);
+    chk(K.drag > 70 && K.drag <= 85, 'warn', `Gas drag reaches ${K.drag.toFixed(0)} % of burden weight at ${K.zDrag.toFixed(1)} m above the bustle: approaching hanging/fluidization territory.`);
+    chk(K.dPfurn > 1.40, 'warn', `Reduction zone ΔP ${K.dPfurn.toFixed(3)} bar is well above design 1.145 bar.`);
+    chk(I.h2Feed > 0 && K.oxRatio < 1.10, 'warn', 'H₂ in feed gas pushes reforming backwards; check reformed gas CH₄ slip.');
     return { L, K, S, alarms: A, raw: R };
   }
 
-  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, util: { Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
+  root.MidrexSim = { simulate, DEFAULTS, CAL, COMP, NM3, SP, SIEVE, util: { d32, muMix,  Hstream, TfromH, hs, uaFromDesign, fromNm3, tot, pct, add, scale, reformer, psat, atoms } };
 })(typeof module !== 'undefined' ? module.exports : window);

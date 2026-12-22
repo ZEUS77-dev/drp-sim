@@ -15,6 +15,10 @@ Steady-state material and energy balance simulator for the JSS Midrex direct red
 2. Go to **Settings → Pages**, set **Source** to *Deploy from a branch*, then choose *main* and */ (root)*.
 3. The app appears at the URL above within a minute or two.
 
+## Furnace pressure drop and hydrogen
+- Reduction zone ΔP uses the Ergun equation (12.156 m × Ø6.73 m) in 40 slices, with burden from the oxide and HDRI sieve analyses (Sauter mean 12.6 mm and 10.5 mm), voidage 0.38, and one correction factor fitted to the design 1.145 bar. The bustle port loss covers 90 + 90 ports (Ø98 mm and Ø127 mm).
+- Hydrogen can be injected at the feed gas mixer and at the bustle gas mixer, each with its own flow and temperature.
+
 ## Recalibrating
 Edit targets in `calibrate.js`, run `node calibrate.js`, then paste the printed `CAL=` values into the `CAL` block of `engine.js`. Copy the updated engine into the `<script>` block of `index.html` that holds `MidrexSim`.
 
