@@ -253,7 +253,7 @@ code{font-size:13px}
 <h2>How the balance is solved</h2>
 <ul class="notes" id="nl"></ul>
 <h2 style="margin-top:20px">Calibration constants</h2>
-<p>Fitted so the default inputs reproduce the 2018 gas balance (DWG E4556-00001-P1-020 Rev A). Solids quality targets (94 % furnace metallization, 1.50 % C, 700 °C discharge) carry over from the 2009 solids balance, as the 2018 sheet has no solids data. Streams not fitted, used as checks: top gas, feed gas, reformed gas, bustle gas, top gas fuel, combustion air, flue gas.</p>
+<p>Fitted so the default inputs reproduce the 2018 gas balance (DWG E4556-00001-P1-020 Rev A). Solids targets are 93 % furnace metallization, 1.80 % C and 700 °C discharge, with pellet water from the 1.42 % LOI only: the basis on which the 2018 furnace C, H and O balances close (the 2018 sheet has no solids data). Streams not fitted, used as checks: top gas, feed gas, reformed gas, bustle gas, top gas fuel, combustion air, flue gas.</p>
 <div class="scroll"><table id="tc"></table></div>
 </div>
 </section>
@@ -392,49 +392,49 @@ code{font-size:13px}
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.224115,
-    dT1: 91.5549,
-    dT2: -1.64367,
-    bustleLoss: 2.61668e+07,
-    phiRef: 0.365537,
-    Ktop: 1.12693,
-    furnLoss: -1.14354e+07,
-    kMet: 2.14809,
+    fPox: 0.225186,
+    dT1: 90.2057,
+    dT2: 9.00974,
+    bustleLoss: 2.60757e+07,
+    phiRef: 0.326153,
+    Ktop: 1.21405,
+    furnLoss: 7.55378e+06,
+    kMet: 2.02792,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 24.529,
+    lowLoss: 11.5207,
     rcT: 122.355,
-    etaP: 0.733215,
-    boxLoss: 5.99936e+07,
+    etaP: 0.731293,
+    boxLoss: 5.42621e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [292622, 253288, 162840, 28405.7, 195941],
-    hrLoss: 2.38681e+07,
+    UA: [289968, 253891, 163703, 28647.2, 195903],
+    hrLoss: 2.25353e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.397111,
+    fErg: 0.407073,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.669399,
+    cScale: 0.80345,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 2.00407e+07,
-    mcwBase: 2.11686e+07,
+    pwOther: 3.38541e+07,
+    mcwBase: 2.11756e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.47644e+08,
-    QpwD: 2.95171e+08,
+    QrefD: 6.46148e+08,
+    QpwD: 2.95095e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
-    oxide: 308.2, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.5, coat: 1.5, oxLoss: 1.463,
+    oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
