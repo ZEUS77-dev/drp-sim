@@ -51,7 +51,7 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
     <button id="csave" type="button">Save case</button>
     <span id="cform" hidden><input id="cname" type="text" placeholder="Case name" maxlength="60" aria-label="Case name"><button id="cok" type="button">Save</button><button id="cno" type="button">Cancel</button></span>
     <input id="cfile" type="file" accept=".json,application/json" hidden>
-    <button id="tog" type="button" aria-controls="pane" aria-expanded="true">Hide inputs</button>
+    <button id="tog" type="button" aria-controls="pane" aria-expanded="false">All inputs</button>
     <button id="undo" type="button">Undo</button>
     <button id="reset" type="button">Reset</button>
     <button id="pin" type="button">Pin as reference</button>
@@ -72,7 +72,19 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .kr:has(i:empty){grid-template-columns:minmax(0,1fr) auto}
 .kr i.up{color:var(--ok)}.kr i.dn{color:var(--ox)}
 .kr.bad b{color:var(--ox)}.kr.warn b{color:var(--warn)}
-#fs{padding:6px 20px 0}
+#fs{padding:6px 20px 0;position:relative}
+#hot .hs{fill:rgba(0,0,0,0);stroke:none;cursor:pointer;outline:none}
+#hot .hs:hover,#hot .hs:focus-visible,#hot .hs.on{stroke:var(--gas);stroke-width:1.5;stroke-dasharray:4 3;fill:rgba(40,110,140,.06)}
+#hot .dot{fill:#c47a00;pointer-events:none}
+#lbl .hl{cursor:pointer;outline:none}#lbl .hl:hover text,#lbl .hl:focus-visible text,#lbl .hl.on text{fill:var(--gas);text-decoration:underline}
+#pop{position:absolute;z-index:30;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+#pop[hidden]{display:none}
+.fhint{position:absolute;right:24px;bottom:2px;margin:0;font-size:12px;color:var(--mute);pointer-events:none}
+#pop .ph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--rule)}
+#pop .ph b{font-size:15px;flex:1}#pop .ph span{font-size:12px;color:#b26b00}
+#pop .ph button{min-height:28px;padding:0 8px;font-size:13px}#popx{font-size:18px!important;line-height:1}
+#popb{overflow-y:auto;padding:4px 0 8px}
+#popb .f{padding-left:12px}
 #fs svg{width:100%;height:auto;display:block;max-height:calc(100vh - 170px);margin:0 auto}
 svg text{font-family:Inter,sans-serif;fill:var(--ink)}
 svg .u{fill:var(--bg);stroke:var(--steel);stroke-width:1.4}
@@ -173,7 +185,10 @@ svg .bg{fill:var(--bg);opacity:.9}
 <circle class="u" cx="990" cy="540" r="16"/><path d="M979,529 L1004,535 M979,551 L1004,545" style="fill:none;stroke:var(--steel);stroke-width:1.2"/><text class="tg" x="990" y="574" text-anchor="middle">CP-B01 main air blower</text>
 <!-- labels -->
 <g id="lbl"></g>
+<g id="hot"></g>
 </svg>
+<p class="fhint">Click any equipment or stream label to change its inputs · <span style="color:#c47a00">●</span> has changes</p>
+<div id="pop" role="dialog" aria-modal="false" hidden><div class="ph"><b id="popt"></b><span id="popc"></span><button id="popr" type="button">Reset these</button><button id="popx" type="button" aria-label="Close">×</button></div><div id="popb"></div></div>
 </section>
 <section id="kpis" aria-label="Key results"></section>
 <section id="al" aria-label="Alarms" aria-live="polite"></section>
@@ -1114,6 +1129,7 @@ function syncCtl() {
       if (last) $('d_' + v).textContent = set ? `set directly · design ${fmt(DEF[v], dd)} ${u}` : `off · now calculated ${fmt(get(last), dd)} ${u}`; }
     $('d_prodT').textContent = `${on ? 'on' : 'off'} · design discharge ${fmt(DDISCH, 1)} t/h`;
     $('d_oxide').textContent = on ? `solved for ${fmt(inp.prodT, 1)} t/h discharge` : `design ${fmt(DEF.oxide, DD('oxide'))}`; }
+  if ($('hdots')) hotDots();
   $('nchg').textContent = n ? `${n} input${n > 1 ? 's' : ''} changed from design` : 'Design case';
 }
 let tmr = null;
@@ -1198,10 +1214,64 @@ async function exportCases() {
 caseMenu();
 });
 caseMenu();
+// ---------- inputs open from the flowsheet: click equipment or a stream label ----------
+const HOT = {
+  charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
+  furnace: ['Reduction furnace RF-A01', ['Ptop', 'upperSeal', 'prodT', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
+  dp: ['Furnace burden & ΔP', ['epsOx', 'epsProd', 'dOx', 'dProd', 'phi', 'bdOx', 'bdProd', 'rzH', 'rzD', 'dPortA', 'dPortB']],
+  bustle: ['Bustle gas & ports', ['enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'dPortA', 'dPortB'], [94, 250, 102, 34]],
+  tz: ['Transition zone', ['tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
+  cone: ['Lower cone & discharge', ['prodT', 'scaleGas', 'czNG', 'botSeal'], [90, 346, 110, 216]],
+  scrub: ['Top gas scrubber SR-A45', ['procGas', 'Tps', 'PscrOn', 'PscrSet', 'oxLoss', 'TpcOn', 'TpcSet', 'Tsw', 'swPW', 'swMCW'], [296, 52, 78, 175]],
+  comp: ['Process gas compressor CP-A57/A58', ['procGas', 'recycle', 'superNG'], [461, 57, 48, 48]],
+  ngproc: ['Process NG (HHRU product) to MX-A55', ['feedNG', 'sulfur', 'pCH4','pC2','pC3','pC4','pC5','pC6','pCO2','pN2']],
+  mx55: ['Feed gas mixer MX-A55', ['feedNG', 'h2Feed', 'h2FeedT', 'sulfur', 'maxC2'], [581, 61, 38, 38]],
+  h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
+  h2b: ['H₂ injection to bustle gas', ['h2Bustle', 'h2BustleT']],
+  hru: ['Heat recovery', ['hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
+  ref: ['Reformer RF-A40', ['Tref', 'flueO2', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
+  refgas: ['Reformed gas', ['Tref', 'reheat', 'reheatT', 'minRefCO2', 'minRefH2CO', 'measCH4']],
+  mx44: ['Bustle gas mixer MX-A44', ['enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'reheat', 'reheatT'], [406, 381, 38, 38]],
+  fuel: ['Top gas fuel & NG trim', ['auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
+  ngraw: ['Raw NG: enrichment & superheat', ['enrichNG', 'superNG', 'sulfur', 'rCH4','rC2','rC3','rC4','rC5','rC6','rCO2','rN2']],
+  blower: ['Main air blower CP-B01', ['Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
+  stack: ['Ejector stack ST-C10', ['ejAir', 'sealFlue', 'dilAir'], [1108, 34, 52, 270]],
+};
+$('hot').innerHTML = Object.entries(HOT).filter(([, v]) => v[2]).map(([k, [ttl, , r]]) => `<rect class="hs" data-h="${k}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="4" tabindex="0" role="button" aria-label="${esc(ttl)} inputs"><title>${esc(ttl)}: click to change inputs</title></rect>`).join('') + '<g id="hdots"></g>';
+let popKey = '', popMoved = [];
+function closePop() {
+  for (const [el, par, nx] of popMoved.reverse()) par.insertBefore(el, nx);
+  popMoved = []; popKey = ''; $('pop').hidden = true; document.querySelectorAll('#fs .on').forEach(e => e.classList.remove('on'));
+}
+function popCount() { if (!popKey) return; const n = HOT[popKey][1].filter(chg).length; $('popc').textContent = n ? `${n} changed` : ''; }
+function openPop(key, anchor) {
+  if (popKey === key) { closePop(); return; }
+  closePop(); if (!$('app').classList.contains('nopane') && wide()) setPane(false);
+  const [ttl, ids] = HOT[key]; popKey = key;
+  $('popt').textContent = ttl;
+  for (const id of ids) { const el = $('w_' + id); if (!el) continue; popMoved.push([el, el.parentNode, el.nextSibling]); el.classList.remove('hide'); $('popb').appendChild(el); }
+  document.querySelectorAll(`#fs [data-h="${key}"]`).forEach(e => e.classList.add('on'));
+  const pop = $('pop'); pop.hidden = false; popCount();
+  const fr = $('fs').getBoundingClientRect(), ar = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let x = ar.right - fr.left + 10; if (fr.left + x + pw > innerWidth - 8) x = ar.left - fr.left - pw - 10; x = Math.max(8, Math.min(x, fr.width - pw - 8));
+  let y = ar.top - fr.top; y = Math.max(4, Math.min(y, fr.height - ph - 4));
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+  const first = $('popb').querySelector('input:not(:disabled)'); if (first) first.focus({ preventScroll: true });
+}
+function hotDots() {
+  $('hdots').innerHTML = Object.entries(HOT).filter(([, v]) => v[2] && v[1].some(chg)).map(([, [, , r]]) => `<circle class="dot" cx="${r[0] + r[2] - 4}" cy="${r[1] + 4}" r="4.5"/>`).join('');
+  popCount();
+}
+$('fs').addEventListener('click', e => { const h = e.target.closest('[data-h]'); if (h && !e.target.closest('#pop')) { openPop(h.dataset.h, h); e.stopPropagation(); } });
+$('fs').addEventListener('keydown', e => { const h = e.target.closest('[data-h]'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPop(h.dataset.h, h); } });
+document.addEventListener('mousedown', e => { if (popKey && !e.target.closest('#pop') && !e.target.closest('[data-h]')) closePop(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && popKey && !e.target.closest('#pop input')) closePop(); });
+$('popx').addEventListener('click', closePop);
+$('popr').addEventListener('click', () => { if (!popKey) return; hist.push(Object.assign({}, inp)); for (const id of HOT[popKey][1]) inp[id] = DEF[id]; syncCtl(); run(); });
 const wide = () => matchMedia('(min-width:1001px)').matches;
-function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Hide inputs' : 'Show inputs'; $('tog').setAttribute('aria-expanded', show); try { localStorage.setItem('jssPane', show ? '1' : '0'); } catch (e) {} }
-function syncTog() { if (wide()) setPane(!$('app').classList.contains('nopane')); else { $('tog').textContent = 'Inputs'; } }
-try { if (localStorage.getItem('jssPane') === '0') setPane(false); } catch (e) {}
+function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Close all inputs' : 'All inputs'; $('tog').setAttribute('aria-expanded', show); if (show) closePop(); }
+function syncTog() { if (wide()) setPane(!$('app').classList.contains('nopane')); else { $('tog').textContent = 'All inputs'; } }
+setPane(false);
 syncTog(); matchMedia('(min-width:1001px)').addEventListener('change', syncTog);
 $('tog').addEventListener('click', () => { if (wide()) setPane($('app').classList.contains('nopane')); else $('pane').classList.toggle('open'); }); $('cls').addEventListener('click', () => $('pane').classList.remove('open'));
 addEventListener('keydown', e => { if (e.key === 'Escape') $('pane').classList.remove('open'); });
@@ -1276,7 +1346,7 @@ function kpis(r) {
 }
 
 // ---------- flowsheet ----------
-function lbl(x, y, a, lines) { return `<g transform="translate(${x},${y})">` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
+function lbl(x, y, a, lines, h) { return `<g transform="translate(${x},${y})"${h ? ` class="hl" data-h="${h}" tabindex="0" role="button"` : ''}>` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
 const F = (n) => fmt(n / 1000, 1) + 'k Nm³/h';
 function sheet(r) {
   const L = r.L, K = r.K, R = r.raw;
@@ -1291,36 +1361,36 @@ function sheet(r) {
     <text class="v" x="${x + 43}" y="176" text-anchor="middle" style="font-size:12.5px">${s}</text>`; }).join('') +
     '';
   const fl = [];
-  fl.push(lbl(154, 22, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`]));
-  fl.push(lbl(198, 88, 'start', [`${F(L['101'].nm3)}`]));
-  fl.push(lbl(198, 112, 'start', ['', `${fmt(K.Ttop, 0)} °C`]));
-  fl.push(lbl(376, 100, 'start', [F(L['102'].nm3)]));
-  fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`]));
-  fl.push(lbl(506, 30, 'start', [`recycle ${fmt(inp.recycle / 1000, 1)}k`]));
-  fl.push(lbl(610, 18, 'start', [`NG ${F(inp.feedNG)}`]));
-  fl.push(lbl(680, 72, 'start', [`Feed gas ${F(L['114'].nm3)} · CH₄ ${fmt(L['114'].pct.CH4, 1)} %`]));
-  fl.push(lbl(668, 34, 'start', [`H₂ ${fmt(inp.h2Feed, 0)} · ${fmt(inp.h2FeedT, 0)} °C`]));
-  fl.push(lbl(432, 330, 'start', [`H₂ ${fmt(inp.h2Bustle, 0)} · ${fmt(inp.h2BustleT, 0)} °C`]));
-  fl.push(lbl(750, 238, 'start', [`${fmt(K.TfgPre, 0)} °C to tubes`]));
-  fl.push(lbl(574, 226, 'end', [`flue ${F(L['FLUE'].nm3)} · ${fmt(K.Tflue, 0)} °C`]));
-  fl.push(lbl(452, 376, 'start', [`${F(L['116'].nm3)}`, `${fmt(inp.Tref, 0)} °C`]));
-  fl.push(lbl(290, 456, 'start', [`Bustle ${fmt(L['121'].nm3 / 1000, 1)}k`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `${fmt(K.Pbo, 3)} barg`]));
-  fl.push(lbl(435, 486, 'start', [`Enrich NG ${fmt(inp.enrichNG, 0)} · O₂ ${fmt(inp.o2, 0)}`]));
-  fl.push(lbl(290, 522, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : '']));
-  fl.push(lbl(510, 578, 'start', [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`]));
-  fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C`]));
-  fl.push(lbl(990, 512, 'middle', [`${fmt(K.Wblow / 1000, 2)} MW`]));
-  fl.push(lbl(892, 300, 'start', ['Dilution air', `${fmt(K.dil, 0)} Nm³/h`, K.dil > 0 ? `HR inlet ${fmt(K.Thr, 0)} °C` : '']));
-  fl.push(lbl(945, 98, 'start', [`NG ${fmt(L['309'].nm3, 0)}`]));
-  fl.push(lbl(945, 222, 'start', [`${fmt(K.TngPre, 0)} °C enrich. + superheat`]));
-  fl.push(lbl(372, 30, 'start', ['NG superheat', `${fmt(inp.superNG, 0)} · ${fmt(K.TngPre, 0)} °C`]));
-  fl.push(lbl(1092, 260, 'end', [`flue out ${fmt(K.TflueOut, 0)} °C`]));
-  fl.push(lbl(1134, 18, 'middle', [`stack ${fmt(K.Tstack, 0)} °C`]));
-  fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`]));
-  fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `${fmt(K.dPmbar, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`]));
-  fl.push(lbl(204, 356, 'start', ['burden', 'feeders']));
-  fl.push(lbl(155, 556, 'start', [`Furnace discharge ${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`]));
-  fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`]));
+  fl.push(lbl(154, 22, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`], 'charge'));
+  fl.push(lbl(198, 88, 'start', [`${F(L['101'].nm3)}`], 'furnace'));
+  fl.push(lbl(198, 112, 'start', ['', `${fmt(K.Ttop, 0)} °C`], 'furnace'));
+  fl.push(lbl(376, 100, 'start', [F(L['102'].nm3)], 'scrub'));
+  fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`], 'comp'));
+  fl.push(lbl(506, 30, 'start', [`recycle ${fmt(inp.recycle / 1000, 1)}k`], 'comp'));
+  fl.push(lbl(610, 18, 'start', [`NG ${F(inp.feedNG)}`], 'ngproc'));
+  fl.push(lbl(680, 72, 'start', [`Feed gas ${F(L['114'].nm3)} · CH₄ ${fmt(L['114'].pct.CH4, 1)} %`], 'mx55'));
+  fl.push(lbl(668, 34, 'start', [`H₂ ${fmt(inp.h2Feed, 0)} · ${fmt(inp.h2FeedT, 0)} °C`], 'h2f'));
+  fl.push(lbl(432, 330, 'start', [`H₂ ${fmt(inp.h2Bustle, 0)} · ${fmt(inp.h2BustleT, 0)} °C`], 'h2b'));
+  fl.push(lbl(750, 238, 'start', [`${fmt(K.TfgPre, 0)} °C to tubes`], 'ref'));
+  fl.push(lbl(574, 226, 'end', [`flue ${F(L['FLUE'].nm3)} · ${fmt(K.Tflue, 0)} °C`], 'ref'));
+  fl.push(lbl(452, 376, 'start', [`${F(L['116'].nm3)}`, `${fmt(inp.Tref, 0)} °C`], 'refgas'));
+  fl.push(lbl(290, 456, 'start', [`Bustle ${fmt(L['121'].nm3 / 1000, 1)}k`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `${fmt(K.Pbo, 3)} barg`], 'bustle'));
+  fl.push(lbl(435, 486, 'start', [`Enrich NG ${fmt(inp.enrichNG, 0)} · O₂ ${fmt(inp.o2, 0)}`], 'mx44'));
+  fl.push(lbl(290, 522, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : ''], 'fuel'));
+  fl.push(lbl(510, 578, 'start', [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`], 'fuel'));
+  fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C`], 'blower'));
+  fl.push(lbl(990, 512, 'middle', [`${fmt(K.Wblow / 1000, 2)} MW`], 'blower'));
+  fl.push(lbl(892, 300, 'start', ['Dilution air', `${fmt(K.dil, 0)} Nm³/h`, K.dil > 0 ? `HR inlet ${fmt(K.Thr, 0)} °C` : ''], 'hru'));
+  fl.push(lbl(945, 98, 'start', [`NG ${fmt(L['309'].nm3, 0)}`], 'ngraw'));
+  fl.push(lbl(945, 222, 'start', [`${fmt(K.TngPre, 0)} °C enrich. + superheat`], 'ngraw'));
+  fl.push(lbl(372, 30, 'start', ['NG superheat', `${fmt(inp.superNG, 0)} · ${fmt(K.TngPre, 0)} °C`], 'ngraw'));
+  fl.push(lbl(1092, 260, 'end', [`flue out ${fmt(K.TflueOut, 0)} °C`], 'hru'));
+  fl.push(lbl(1134, 18, 'middle', [`stack ${fmt(K.Tstack, 0)} °C`], 'stack'));
+  fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`], 'stack'));
+  fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `${fmt(K.dPmbar, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`], 'dp'));
+  fl.push(lbl(204, 356, 'start', ['burden', 'feeders'], 'cone'));
+  fl.push(lbl(155, 556, 'start', [`Furnace discharge ${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`], 'cone'));
+  fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`], 'scrub'));
   $('lbl').innerHTML = fl.join('');
 }
 
