@@ -88,8 +88,8 @@ svg .bg{fill:var(--bg);opacity:.9}
 <!-- solids -->
 <path class="sol" d="M145,470 V585" marker-end="url(#ar)"/>
 <!-- top gas -->
-<path class="hotl" d="M188,92 H300" marker-end="url(#ar)"/>
-<path class="gas" d="M370,78 H461" marker-end="url(#ar)"/>
+<path class="hotl" d="M188,92 H262 V46 H335 V56" marker-end="url(#ar)"/>
+<path class="gas" d="M370,84 H461" marker-end="url(#ar)"/>
 <path class="gas" d="M507,81 H582" marker-end="url(#ar)"/>
 <path class="gas" d="M500,64 V38 H470 V60" marker-end="url(#ar)"/>
 <path class="ng" d="M600,22 V62" marker-end="url(#ar)"/>
@@ -102,7 +102,8 @@ svg .bg{fill:var(--bg);opacity:.9}
 <path class="h2" d="M425,330 V382" marker-end="url(#ar)"/>
 <path class="h2" d="M660,36 V78" marker-end="url(#ar)"/>
 <!-- fuel -->
-<path class="gas" d="M335,225 V505 H690 V442" marker-end="url(#ar)"/>
+<path class="gas" d="M300,140 H280 V505 H690 V442" marker-end="url(#ar)"/>
+<path class="wat" d="M335,225 V246" marker-end="url(#ar)" style="stroke:var(--gas);stroke-width:1.6;stroke-dasharray:2 3"/>
 <path class="ng" d="M500,560 V507" marker-end="url(#ar)"/>
 <!-- air -->
 <path class="air" d="M1110,540 V230 H1030 V202" marker-end="url(#ar)"/>
@@ -1065,8 +1066,8 @@ function sheet(r) {
     '';
   const fl = [];
   fl.push(lbl(165, 36, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`]));
-  fl.push(lbl(205, 84, 'start', [`${F(L['101'].nm3)}`, `${fmt(K.Ttop, 0)} °C`]));
-  fl.push(lbl(378, 98, 'start', [F(L['102'].nm3)]));
+  fl.push(lbl(196, 84, 'start', [`${F(L['101'].nm3)}`, `${fmt(K.Ttop, 0)} °C`]));
+  fl.push(lbl(376, 76, 'start', [F(L['102'].nm3)]));
   fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`]));
   fl.push(lbl(470, 30, 'middle', [`recycle ${fmt(inp.recycle / 1000, 1)}k`]));
   fl.push(lbl(610, 18, 'start', [`NG ${F(inp.feedNG)}`]));
@@ -1076,9 +1077,9 @@ function sheet(r) {
   fl.push(lbl(750, 222, 'start', [`${fmt(K.TfgPre, 0)} °C to tubes`]));
   fl.push(lbl(604, 226, 'end', [`flue ${F(L['FLUE'].nm3)}`]));
   fl.push(lbl(452, 376, 'start', [`${F(L['116'].nm3)}`, `${fmt(inp.Tref, 0)} °C`]));
-  fl.push(lbl(203, 474, 'start', [`Bustle ${F(L['121'].nm3)}`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `${fmt(K.Pbo, 3)} barg`]));
+  fl.push(lbl(290, 456, 'start', [`Bustle ${fmt(L['121'].nm3 / 1000, 1)}k`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `${fmt(K.Pbo, 3)} barg`]));
   fl.push(lbl(435, 486, 'start', [`Enrich NG ${fmt(inp.enrichNG, 0)} · O₂ ${fmt(inp.o2, 0)}`]));
-  fl.push(lbl(345, 250, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : '']));
+  fl.push(lbl(290, 522, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : '']));
   fl.push(lbl(510, 578, 'start', [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`]));
   fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C`]));
   fl.push(lbl(1100, 520, 'end', [`${fmt(K.Wblow / 1000, 2)} MW`]));
@@ -1089,7 +1090,7 @@ function sheet(r) {
   fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`]));
   fl.push(lbl(155, 566, 'start', [`HDRI to EAF ${fmt(K.hdri, 1)} t/h · M ${fmt(K.Mprod, 1)} %`]));
   fl.push(lbl(138, 492, 'end', [`${fmt(K.disch, 1)} t/h`, `${fmt(K.Tprod, 0)} °C`]));
-  fl.push(lbl(292, 238, 'end', [`${fmt(K.condensate, 1)} m³/h`, 'condensed']));
+  fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`]));
   $('lbl').innerHTML = fl.join('');
 }
 
