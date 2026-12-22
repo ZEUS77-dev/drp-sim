@@ -392,49 +392,49 @@ code{font-size:13px}
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.224096,
-    dT1: 91.0688,
-    dT2: 1.5675,
-    bustleLoss: 2.61639e+07,
-    phiRef: 0.365485,
-    Ktop: 1.12284,
-    furnLoss: -1.14667e+07,
-    kMet: 2.1438,
+    fPox: 0.224115,
+    dT1: 91.5549,
+    dT2: -1.64367,
+    bustleLoss: 2.61668e+07,
+    phiRef: 0.365537,
+    Ktop: 1.12693,
+    furnLoss: -1.14354e+07,
+    kMet: 2.14809,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 24.5529,
+    lowLoss: 24.529,
     rcT: 122.355,
-    etaP: 0.733443,
-    boxLoss: 6.08985e+07,
+    etaP: 0.733215,
+    boxLoss: 5.99936e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [292823, 253339, 162852, 28414.7, 196113],
-    hrLoss: 2.37509e+07,
+    UA: [292622, 253288, 162840, 28405.7, 195941],
+    hrLoss: 2.38681e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.397543,
+    fErg: 0.397111,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.669396,
+    cScale: 0.669399,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 1.99149e+07,
-    mcwBase: 2.11687e+07,
+    pwOther: 2.00407e+07,
+    mcwBase: 2.11686e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.47408e+08,
-    QpwD: 2.95172e+08,
+    QrefD: 6.47644e+08,
+    QpwD: 2.95171e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
-    oxide: 308.1, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.5, coat: 1.5, oxLoss: 1.463,
+    oxide: 308.2, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.5, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
@@ -541,11 +541,11 @@ code{font-size:13px}
     const lossT = I.oxide * I.oxLoss / 100;
     const dryOx = I.oxide * (1 - I.loi / 100) - lossT;
     const dryBasis = 100 - I.loi;
-    const coatKmol = I.oxide * (I.coat || 0) / 74.093; // hydrated lime coating, kg/t oxide -> kmol/h Ca(OH)2
+    const coatKmol = I.oxide * (I.coat || 0) / 100.087; // limestone coating, kg/t oxide -> kmol/h CaCO3 (calcines fully in the furnace)
     const mOx = { Fe2O3: dryOx * fe2o3Ox / dryBasis, FeO: dryOx * I.feoOx / dryBasis, G: dryOx * I.gangue / dryBasis + coatKmol * 56.077 / 1000 }; // coating CaO stays in product
     const FeTot = (mOx.Fe2O3 * 2 / 159.69 + mOx.FeO / 71.85) * 1000; // kmol/h
     const Oox = (mOx.Fe2O3 * 3 / 159.69 + mOx.FeO / 71.85) * 1000;
-    const loiH2O = I.oxide * ((I.loi || 0) + (I.moist || 0)) / 100 * 1000 / 18.015 + coatKmol; // LOI water + free moisture + Ca(OH)2 water, all leave with the top gas
+    const loiH2O = I.oxide * ((I.loi || 0) + (I.moist || 0)) / 100 * 1000 / 18.015; // LOI water + free moisture, both leave with the top gas
     const lossSol = { Fe2O3: lossT * fe2o3Ox / 100, FeO: lossT * I.feoOx / 100, G: lossT * I.gangue / 100 };
 
     // fixed small streams
@@ -645,7 +645,7 @@ code{font-size:13px}
       const Oprod = FeTot * (1 - M);
       const Orem = Oox - Oprod;
       // top gas by element balance + shift equilibrium
-      const gasIn = add(lowerGas, nUS); gasIn.H2O = (gasIn.H2O || 0) + loiH2O;
+      const gasIn = add(lowerGas, nUS); gasIn.H2O = (gasIn.H2O || 0) + loiH2O; gasIn.CO2 = (gasIn.CO2 || 0) + coatKmol; // coating CO2
       const A = atoms(gasIn);
       const Ctot = A.C - Cdep, Htot = A.H, Otot = A.O + Orem;
       const Cc = Ctot - CH4top, Hh2 = (Htot - 4 * CH4top) / 2;
@@ -663,7 +663,7 @@ code{font-size:13px}
       const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
       // energy -> top gas T
       const Hin = Hstream(bn, Tb) + Hstream(nRH, I.reheatT ?? I.Tref) + Hstream(nTZ, I.tzT) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
-        + hSol(mOx, 25) + hSol(lossSol, 25) + loiH2O * (-285830) - coatKmol * 65100; // Ca(OH)2 -> CaO + H2O(l) is +65.1 kJ/mol
+        + hSol(mOx, 25) + hSol(lossSol, 25) + loiH2O * (-285830) - coatKmol * 571800; // CaCO3 enters as carbonate: Hf(CaCO3) - Hf(CaO); calcination is +178 kJ/mol with the CO2 leaving
       const Hout0 = hSol(mProd, Tprod) + cal.furnLoss;
       const Ttop = (function () { let T = top.T; for (let i = 0; i < 30; i++) { const f = Hstream(topN, T) + hSol(lossSol, T) - (Hin - Hout0); const d = cpMix(topN, T) + cpSol(lossSol); T -= f / d; } return T; })();
       const topNew = { n: topN, T: Ttop };
@@ -977,7 +977,7 @@ const G = [
     ['feoOx', 'Oxide FeO', 'wt %', 0, 2, 0.01, 'Line 914'],
     ['loi', 'Oxide LOI', 'wt %', 0, 4, 0.01, 'Line 914, leaves with top gas'],
     ['moist', 'Pellet free moisture', 'wt %', 0, 6, 0.1, 'Evaporates in the upper furnace, leaves with top gas'],
-    ['coat', 'Lime coating', 'kg/t', 0, 10, 0.1, 'Hydrated lime Ca(OH)₂: water to top gas, CaO to product'],
+    ['coat', 'Limestone coating', 'kg/t', 0, 10, 0.1, 'CaCO₃ calcines in the furnace: CO₂ to top gas, CaO to product'],
     ['oxLoss', 'Oxide loss to scrubber', '%', 0.5, 3, 0.01, 'Line 915'],
     ['tzNG', 'Transition zone NG', 'Nm³/h', 0, 6000, 10, 'Line 20 · FV-A82-1…4 (M5-015), HHRU off-gas quality, injected cold'],
     ['tzT', 'Transition zone NG temperature', '°C', 5, 60, 0.5, 'Not preheated: bypasses the NG bundle'],
