@@ -1,4 +1,4 @@
-# JSS DRP balance simulator
+# JSS DRP Sim
 
 Steady-state material and energy balance simulator for the JSS Midrex direct reduction plant. Every input change re-solves the full plant: gas loop, reformer, heat recovery, solids and water circuits. It is calibrated to the Rev C design balance (DWG 3821-P1-20 gas, -30 water, -40 solids).
 
