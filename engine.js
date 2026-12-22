@@ -135,6 +135,7 @@
   };
 
   const DEFAULTS = {
+    prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
