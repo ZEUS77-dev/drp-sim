@@ -28,7 +28,8 @@
     air: { H2O: 3.00, N2: 76.64, O2: 20.36 },
     o2: { O2: 99.5, N2: 0.5 },
     wetSeal: { CO2: 19.0, H2O: 4.21, N2: 75.01, O2: 1.77 },
-    drySeal: { CO2: 19.75, H2O: 0.46, N2: 77.95, O2: 1.84 }
+    drySeal: { CO2: 19.75, H2O: 0.46, N2: 77.95, O2: 1.84 },
+    n2: { N2: 100 }
   };
   // solids: kJ/kg K mean cp; Hf kJ/kg
   const SOL = { Fe2O3: { cp: 0.90, hf: -824200 / 159.69, mw: 159.69 }, FeO: { cp: 0.80, hf: -272000 / 71.85, mw: 71.85 }, Fe: { cp: 0.70, hf: 0, mw: 55.845 }, C: { cp: 1.50, hf: 25100 / 12.011, mw: 12.011 }, G: { cp: 1.00, hf: 0, mw: 60 } };
@@ -92,51 +93,50 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.225358,
-    dT1: 93.4413,
-    dT2: -13.4042,
-    bustleLoss: 2.60998e+07,
-    botSealUp: 0,
-    phiRef: 0.374958,
-    Ktop: 1.25326,
-    furnLoss: 4.10816e+06,
-    kMet: 2.15762,
+    fPox: 0.224078,
+    dT1: 91.415,
+    dT2: -0.749985,
+    bustleLoss: 2.61669e+07,
+    phiRef: 0.365681,
+    Ktop: 1.12327,
+    furnLoss: -1.07764e+07,
+    kMet: 2.1504,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 24.4454,
+    lowLoss: 24.4594,
     rcT: 122.355,
-    etaP: 0.730277,
-    boxLoss: 5.76635e+07,
+    etaP: 0.733228,
+    boxLoss: 5.89747e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [292274, 253522, 163039, 28422, 195714],
-    hrLoss: 2.3988e+07,
+    UA: [292228, 253360, 162949, 28434.5, 195889],
+    hrLoss: 2.37028e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.403281,
+    fErg: 0.397266,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.669565,
+    cScale: 0.669394,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 3.39828e+07,
-    mcwBase: 2.11685e+07,
+    pwOther: 1.99426e+07,
+    mcwBase: 2.11696e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.47589e+08,
-    QpwD: 2.95181e+08,
+    QrefD: 6.47614e+08,
+    QpwD: 2.95251e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
-    oxide: 308.6, feoOx: 0.28, gangue: 2.97, loi: 1.42, oxLoss: 1.463,
-    tzNG: 5400, czNG: 0, upperSeal: 681,
+    oxide: 308.6, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.5, oxLoss: 1.463,
+    tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
@@ -245,14 +245,14 @@
     const mOx = { Fe2O3: dryOx * fe2o3Ox / dryBasis, FeO: dryOx * I.feoOx / dryBasis, G: dryOx * I.gangue / dryBasis };
     const FeTot = (mOx.Fe2O3 * 2 / 159.69 + mOx.FeO / 71.85) * 1000; // kmol/h
     const Oox = (mOx.Fe2O3 * 3 / 159.69 + mOx.FeO / 71.85) * 1000;
-    const loiH2O = I.oxide * I.loi / 100 * 1000 / 18.015;
+    const loiH2O = I.oxide * ((I.loi || 0) + (I.moist || 0)) / 100 * 1000 / 18.015; // LOI water + pellet free moisture, both leave with the top gas
     const lossSol = { Fe2O3: lossT * fe2o3Ox / 100, FeO: lossT * I.feoOx / 100, G: lossT * I.gangue / 100 };
 
     // fixed small streams
     const ngRawC = ngComp(I, 'r'), ngFeedC = ngComp(I, 'p'), ngHvyC = ngComp(I, 'h'), refCap = sulfurCap(I.sulfur);
     const nSH = fromNm3(ngRawC, I.superNG); // NG superheat to compressor suction (via NG preheater)
     const nTZ = fromNm3(ngHvyC, I.tzNG), nCZ = fromNm3(ngHvyC, I.czNG);
-    const nUS = fromNm3(COMP.wetSeal, I.upperSeal), nBS = fromNm3(COMP.drySeal, cal.botSealUp);
+    const nUS = fromNm3(COMP.n2, I.upperSeal), nBS = fromNm3(COMP.n2, I.botSeal || 0); // both seal legs use N2
     const nEN = fromNm3(ngRawC, I.enrichNG), nO2 = fromNm3(COMP.o2, I.o2);
     const nFeedNG = fromNm3(ngFeedC, I.feedNG);
     const nH2F = { H2: I.h2Feed / NM3 }, nH2B = { H2: I.h2Bustle / NM3 };
