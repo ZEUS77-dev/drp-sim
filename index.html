@@ -28,9 +28,10 @@ button:hover,select:hover{border-color:var(--steel)}
 
 <style>
 #app{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr;min-height:100vh}
-#tog{display:none}
+#app.nopane{grid-template-columns:minmax(0,1fr)}
+#app.nopane #pane{display:none}
 #pane .x{display:none;min-height:30px;padding:0 10px;font-size:13px;margin-left:8px}
-@media(max-width:1000px){#app{grid-template-columns:minmax(0,1fr)}#tog{display:inline-block}
+@media(max-width:1000px){#app{grid-template-columns:minmax(0,1fr)}#app.nopane #pane{display:flex}
 #pane{position:fixed!important;top:0!important;right:0;height:100%!important;width:min(400px,92vw);z-index:20;transform:translateX(105%);transition:transform .2s;box-shadow:-8px 0 24px rgba(0,0,0,.18)}
 #pane.open{transform:none}#pane .x{display:inline-block}}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--bg);z-index:5}
@@ -44,7 +45,7 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px}
   <h1>JSS DRP Sim<span id="stat">Solving…</span></h1>
   <div class="acts">
     <select id="scen" aria-label="Scenario"><option value="">Scenarios</option></select>
-    <button id="tog" type="button" aria-controls="pane">Inputs</button>
+    <button id="tog" type="button" aria-controls="pane" aria-expanded="true">Hide inputs</button>
     <button id="undo" type="button">Undo</button>
     <button id="reset" type="button">Reset</button>
     <button id="pin" type="button">Pin as reference</button>
@@ -1110,7 +1111,12 @@ const SC = [
 ];
 $('scen').innerHTML += SC.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
 $('scen').addEventListener('change', e => { const s = SC[+e.target.value]; if (!s) return; hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF, s[1]); syncCtl(); run(); e.target.value = ''; });
-$('tog').addEventListener('click', () => $('pane').classList.toggle('open')); $('cls').addEventListener('click', () => $('pane').classList.remove('open'));
+const wide = () => matchMedia('(min-width:1001px)').matches;
+function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Hide inputs' : 'Show inputs'; $('tog').setAttribute('aria-expanded', show); try { localStorage.setItem('jssPane', show ? '1' : '0'); } catch (e) {} }
+function syncTog() { if (wide()) setPane(!$('app').classList.contains('nopane')); else { $('tog').textContent = 'Inputs'; } }
+try { if (localStorage.getItem('jssPane') === '0') setPane(false); } catch (e) {}
+syncTog(); matchMedia('(min-width:1001px)').addEventListener('change', syncTog);
+$('tog').addEventListener('click', () => { if (wide()) setPane($('app').classList.contains('nopane')); else $('pane').classList.toggle('open'); }); $('cls').addEventListener('click', () => $('pane').classList.remove('open'));
 addEventListener('keydown', e => { if (e.key === 'Escape') $('pane').classList.remove('open'); });
 const resetAll = () => { hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF); syncCtl(); run(); };
 $('reset').addEventListener('click', resetAll); $('clr').addEventListener('click', resetAll);
