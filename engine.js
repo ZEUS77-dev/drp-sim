@@ -138,7 +138,7 @@
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -293,7 +293,9 @@
       // upgraded train (Howden Roots RC-K27849 Rev B): CP-A57 (OIB-200) then CP-A58 (OIB-105) in series, no intercooler.
       // Polytropic compression at the data-sheet efficiency; the two machines share the head equally (sheet: 6,217 / 6,153 kW),
       // so the interstage temperature sits midway (sheet: 72.2 -> 138.5 -> 204.2 °C).
-      const PR = (Pd + PATM) / (Ps + PATM), etaC = (I.compEta || 72.1) / 100;
+      // discharge pressure: set directly (the excess over what the loop needs is throttled downstream) or what the loop needs
+      const PdC = I.PdOn ? I.PdSet : Pd;
+      const PR = (PdC + PATM) / (Ps + PATM), etaC = (I.compEta || 72.1) / 100;
       const Tm = Tsuct + 65; const cpm = cpMix(suct, Tm) / tot(suct), mExp = R / cpm / etaC;
       const Tdis = (Tsuct + 273.15) * Math.pow(PR, mExp) - 273.15;
       const Tint = (Tsuct + Tdis) / 2, PRint = Math.pow((Tint + 273.15) / (Tsuct + 273.15), 1 / mExp), Pint = (Ps + PATM) * PRint - PATM;
@@ -478,7 +480,7 @@
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
+      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -513,8 +515,8 @@
     L['101'] = g(R.top.n, R.top.T, I.Ptop);
     L['102'] = g(R.proc, I.Tps, R.Pscr);
     L['103'] = g(add(R.proc, R.rc, R.nSH), R.Tsuct, R.Ps);
-    L['105'] = g(add(R.proc, R.rc, R.nSH), R.Tdis, R.Pd);
-    L['108'] = g(R.rc, R.Tdis, R.Pd);
+    L['105'] = g(add(R.proc, R.rc, R.nSH), R.Tdis, R.PdC);
+    L['108'] = g(R.rc, R.Tdis, R.PdC);
     L['112'] = g(R.procSH, R.Tdis, R.Pd - 0.010);
     L['SH'] = g(R.nSH, R.TngPre, 3.067);
     L['114'] = g(R.feed, R.TfgMix, R.Pd - 0.017);
@@ -566,14 +568,14 @@
       refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
       oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
       ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
-      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.Pd + PATM,
+      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.PdC + PATM, PdReq: R.Pd, Pthr: R.PdC - R.Pd,
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
       tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
       condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
       Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
-      solidsPonds: R.solidsWater, Pd: R.Pd, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
+      solidsPonds: R.solidsWater, Pd: R.PdC, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
       fuelFromNG: 100 * lhvMix(R.fr.ngF) / Math.max(lhvMix(R.fr.fuel), 1), rCap: R.rCap, etaEq: 100 * R.etaEq,
       oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
       iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre,
@@ -659,6 +661,7 @@
     chk(I.superNG > 8000, 'alarm', 'NG superheat to compressor above max 8,000 Nm³/h (line 31).');
     chk(K.Tsuct > 83, 'warn', `Compressor suction ${K.Tsuct.toFixed(0)} °C above max 83 °C (line 32).`);
     chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
+    chk(I.PdOn && K.Pthr < -0.005, 'alarm', `Set compressor discharge ${(+I.PdSet).toFixed(3)} barg is below the ${K.PdReq.toFixed(3)} barg the loop needs at this flow: the process gas flow cannot be delivered.`);
     chk(K.Pd > 2.454, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.454 barg (line 4).`);
     chk(K.compQ > 244639, 'alarm', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet maximum 244,639 (case A).`);
     chk(K.compQ > 232876 && K.compQ <= 244639, 'warn', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet normal 232,876.`);
