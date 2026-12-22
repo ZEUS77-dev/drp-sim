@@ -93,52 +93,50 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    dTir: 220.554,
-    dT2ir: 0,
-    fPox: 0.274839,
-    dT1: 90.931,
-    dT2: -23.1801,
-    bustleLoss: 2.32002e+07,
+    fPox: 0.224115,
+    dT1: 91.5549,
+    dT2: -1.64367,
+    bustleLoss: 2.61668e+07,
     phiRef: 0.365537,
-    Ktop: 1.14831,
-    furnLoss: -5.94433e+06,
-    kMet: 2.01384,
+    Ktop: 1.12693,
+    furnLoss: -1.14354e+07,
+    kMet: 2.14809,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 21.0431,
+    lowLoss: 24.529,
     rcT: 122.355,
-    etaP: 0.734361,
-    boxLoss: 7.43896e+07,
+    etaP: 0.733215,
+    boxLoss: 5.99936e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [297110, 252737, 161842, 28204.3, 197363],
-    hrLoss: 2.43113e+07,
+    UA: [292622, 253288, 162840, 28405.7, 195941],
+    hrLoss: 2.38681e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.401099,
+    fErg: 0.397111,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.694776,
+    cScale: 0.669399,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 2.3509e+07,
-    mcwBase: 2.11621e+07,
+    pwOther: 2.00407e+07,
+    mcwBase: 2.11686e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.46073e+08,
-    QpwD: 2.95158e+08,
+    QrefD: 6.47644e+08,
+    QpwD: 2.95171e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
-    oxide: 305.2, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.47, coat: 1.5, oxLoss: 1.463,
-    tzNG: 5400, czNG: 0, upperSeal: 603, botSeal: 0,
+    oxide: 308.2, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 1.5, coat: 1.5, oxLoss: 1.463,
+    tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
@@ -268,7 +266,6 @@
     let RES = {};
     let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
 
-    let OremIt = null; // oxygen removal from the previous iteration, drives in-situ reforming
     for (let iter = 0; iter < (cal.maxIter || 80); iter++) {
       const topPrev = tot(top.n);
       // ---- top gas scrubber ----
@@ -335,18 +332,7 @@
       const CbHC = hcC(bn) + hcC(nRH), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
       const Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
       const hcLeft = CbHC + CtzHC + CczHC - Cdep;
-      // in-situ reforming: residual hydrocarbons approach CH4 + H2O = CO + 3H2 and the shift equilibrium in the
-      // hot reduction zone at bustle temperature minus a fitted approach dTir (iron acts as catalyst)
-      let xiR = cal.phiRef * hcLeft;
-      if (cal.dTir != null && hcLeft > 1e-6) {
-        const g = Object.assign({}, lowerGas); for (const k in HC) delete g[k];
-        g.CH4 = hcLeft; g.H2 = (g.H2 || 0) + 2 * Cdep;
-        // gas part-way up the reduction zone: a share fOxIr of the burden oxygen has been picked up
-        const oUp = (cal.fOxIr ?? 0.5) * (OremIt ?? 0.9 * (Oox - FeTot * 0.07)), redG = g.H2 + (g.CO || 0), fHg = g.H2 / redG;
-        g.H2 -= oUp * fHg; g.H2O = (g.H2O || 0) + oUp * fHg; g.CO = (g.CO || 0) - oUp * (1 - fHg); g.CO2 = (g.CO2 || 0) + oUp * (1 - fHg);
-        const eq = reformer(mk(g, Tb, Pbustle), Tb, Pbustle, { dT1: cal.dTir, dT2: cal.dT2ir || 0 });
-        xiR = Math.min(Math.max(hcLeft - eq.out.n.CH4, 0), 0.98 * hcLeft);
-      }
+      const xiR = cal.phiRef * hcLeft;
       const CH4top = hcLeft - xiR;
       const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
       const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
@@ -358,7 +344,7 @@
       const kin = cal.kMet * Math.exp(-cal.metE / 8.314 * (1 / TbK - 1 / (930 + 273.15))) * Math.pow(273.4 / I.oxide, 0.3);
       let M = cal.Minf * (1 - Math.exp(-kin * rCap)); M = Math.min(M, rCap, 0.999); M = Math.max(M, 0);
       const Oprod = FeTot * (1 - M);
-      const Orem = Oox - Oprod; OremIt = Orem;
+      const Orem = Oox - Oprod;
       // top gas by element balance + shift equilibrium
       const gasIn = add(lowerGas, nUS); gasIn.H2O = (gasIn.H2O || 0) + loiH2O; gasIn.CO2 = (gasIn.CO2 || 0) + coatKmol; // coating CO2
       const A = atoms(gasIn);
@@ -569,7 +555,7 @@
       Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
       quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
       bustleNm3t: tot(R.bn) * NM3 / prod,
-      insitu: 100 * R.xiR / Math.max(R.xiR + R.CH4top, 1e-9), refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
+      refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
       oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
       ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
