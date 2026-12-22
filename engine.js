@@ -93,56 +93,56 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.225186,
-    dT1: 90.2057,
-    dT2: 9.00974,
-    bustleLoss: 2.60757e+07,
-    phiRef: 0.326153,
-    Ktop: 1.21405,
-    furnLoss: 7.55378e+06,
-    kMet: 2.02792,
+    fPox: 0.225783,
+    dT1: 86.6012,
+    dT2: 33.0265,
+    bustleLoss: 2.60078e+07,
+    phiRef: 0.332269,
+    Ktop: 1.24874,
+    furnLoss: 1.03456e+07,
+    kMet: 1.95377,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 11.5207,
+    lowLoss: 9.8514,
     rcT: 122.355,
-    etaP: 0.731293,
-    boxLoss: 5.42621e+07,
+    etaP: 0.733017,
+    boxLoss: 7.82897e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [289968, 253891, 163703, 28647.2, 195903],
-    hrLoss: 2.25353e+07,
+    UA: [297514, 252969, 161966, 28275.2, 197967],
+    hrLoss: 2.37719e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.407073,
+    fErg: 0.41205,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.80345,
+    cScale: 0.788246,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 3.38541e+07,
-    mcwBase: 2.11756e+07,
+    pwOther: 3.86491e+07,
+    mcwBase: 2.11632e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.46148e+08,
-    QpwD: 2.95095e+08,
+    QrefD: 6.43653e+08,
+    QpwD: 2.95145e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
-    oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
+    oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
-    reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
+    tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
     rCO2: 1.19, rCH4: 88.52, rN2: 3.51, rC2: 4.24, rC3: 1.67, rC4: 0.66, rC5: 0.18, rC6: 0.03,
     pCO2: 1.25, pCH4: 89.79, pN2: 4.11, pC2: 3.82, pC3: 0.86, pC4: 0.14, pC5: 0.02, pC6: 0.01,
@@ -456,11 +456,11 @@
 
       // ---- solids products ----
       const disch = mProd.Fe + mProd.FeO + mProd.G + mProd.C;
-      const bsgDust = disch * 0.01904;
-      // complete product goes to the EAF as HDRI (no briquetting)
-      const hdri = disch - bsgDust;
+      // the furnace discharge is the final product: no dust deduction, no briquetting, no reoxidation
+      const bsgDust = 0;
+      const hdri = disch;
       const toBriq = 0, hbDust = 0, fines = 0, hbi = 0;
-      const Mp = Math.max(M - I.reox / 100, 0);
+      const Mp = M;
       const prodComp = (Mx) => { const FeM = FeTot * Mx * 55.845 / 1000, FeO = FeTot * (1 - Mx) * 71.85 / 1000; const s = FeM + FeO + mProd.G + mProd.C;
         return { Fe: 100 * FeM / s, FeO: 100 * FeO / s, G: 100 * mProd.G / s, C: 100 * mProd.C / s, FeT: 100 * FeTot * 55.845 / 1000 / s, M: 100 * Mx }; };
       const product = hdri + hbi;
@@ -630,7 +630,7 @@
     chk(R.xNG > 10000, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 10,000 (line 18).`);
     chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare — reformer heat demand below top-gas fuel supply.`);
     chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds 60,000 Nm³/h.');
-    chk(K.Mprod < 92, 'warn', `Product metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
+    chk(K.Mprod < 92, 'warn', `Metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
     chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);

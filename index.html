@@ -398,56 +398,56 @@ code{font-size:13px}
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.225186,
-    dT1: 90.2057,
-    dT2: 9.00974,
-    bustleLoss: 2.60757e+07,
-    phiRef: 0.326153,
-    Ktop: 1.21405,
-    furnLoss: 7.55378e+06,
-    kMet: 2.02792,
+    fPox: 0.225783,
+    dT1: 86.6012,
+    dT2: 33.0265,
+    bustleLoss: 2.60078e+07,
+    phiRef: 0.332269,
+    Ktop: 1.24874,
+    furnLoss: 1.03456e+07,
+    kMet: 1.95377,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 11.5207,
+    lowLoss: 9.8514,
     rcT: 122.355,
-    etaP: 0.731293,
-    boxLoss: 5.42621e+07,
+    etaP: 0.733017,
+    boxLoss: 7.82897e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [289968, 253891, 163703, 28647.2, 195903],
-    hrLoss: 2.25353e+07,
+    UA: [297514, 252969, 161966, 28275.2, 197967],
+    hrLoss: 2.37719e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.407073,
+    fErg: 0.41205,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.80345,
+    cScale: 0.788246,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 3.38541e+07,
-    mcwBase: 2.11756e+07,
+    pwOther: 3.86491e+07,
+    mcwBase: 2.11632e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.46148e+08,
-    QpwD: 2.95095e+08,
+    QrefD: 6.43653e+08,
+    QpwD: 2.95145e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
-    oxide: 306.45, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
+    oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
-    reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
+    tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
     rCO2: 1.19, rCH4: 88.52, rN2: 3.51, rC2: 4.24, rC3: 1.67, rC4: 0.66, rC5: 0.18, rC6: 0.03,
     pCO2: 1.25, pCH4: 89.79, pN2: 4.11, pC2: 3.82, pC3: 0.86, pC4: 0.14, pC5: 0.02, pC6: 0.01,
@@ -761,11 +761,11 @@ code{font-size:13px}
 
       // ---- solids products ----
       const disch = mProd.Fe + mProd.FeO + mProd.G + mProd.C;
-      const bsgDust = disch * 0.01904;
-      // complete product goes to the EAF as HDRI (no briquetting)
-      const hdri = disch - bsgDust;
+      // the furnace discharge is the final product: no dust deduction, no briquetting, no reoxidation
+      const bsgDust = 0;
+      const hdri = disch;
       const toBriq = 0, hbDust = 0, fines = 0, hbi = 0;
-      const Mp = Math.max(M - I.reox / 100, 0);
+      const Mp = M;
       const prodComp = (Mx) => { const FeM = FeTot * Mx * 55.845 / 1000, FeO = FeTot * (1 - Mx) * 71.85 / 1000; const s = FeM + FeO + mProd.G + mProd.C;
         return { Fe: 100 * FeM / s, FeO: 100 * FeO / s, G: 100 * mProd.G / s, C: 100 * mProd.C / s, FeT: 100 * FeTot * 55.845 / 1000 / s, M: 100 * Mx }; };
       const product = hdri + hbi;
@@ -935,7 +935,7 @@ code{font-size:13px}
     chk(R.xNG > 10000, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 10,000 (line 18).`);
     chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare — reformer heat demand below top-gas fuel supply.`);
     chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds 60,000 Nm³/h.');
-    chk(K.Mprod < 92, 'warn', `Product metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
+    chk(K.Mprod < 92, 'warn', `Metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
     chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);
@@ -1074,8 +1074,6 @@ const G = [
     ['minTref', 'Minimum reformer temperature', '°C', 800, 1000, 1, 'Manual 19.9.3; default is a placeholder, set your plant value'],
     ['maxC2', 'Maximum C₂+ in feed gas', 'vol %', 0, 5, 0.05, 'Heavy hydrocarbon carbon risk threshold (manual 19.4.8–19.4.10)'],
     ['measCH4', 'Measured CH₄ in reformed gas', 'vol %', 0, 5, 0.01, 'Lab or analyser value; 0 = not used. Back-calculates catalyst approach and activity']]],
-  ['Product', [
-    ['reox', 'Metallization loss to EAF', 'pts', 0, 3, 0.05, 'Line 956 vs 950; all product goes to the EAF as HDRI']]]
 ];
 const DEF = E.DEFAULTS, META = {};
 G.forEach(([, fs]) => fs.forEach(f => META[f[0]] = f));
@@ -1245,7 +1243,7 @@ const PD = {
 const PDS = {
   '914': [273.4, 25, null, null, 'Oxide to charge hopper'], '915': [4.0, 379, null, null, 'Oxide loss to top gas scrubber'],
   '931': [265.4, 379, null, null, 'Oxide to reduction zone'], '933': [192.7, 850, 94.0, 0.70, 'Product from reduction zone'],
-  '950': [194.3, 700, 94.0, 1.50, 'Product out of furnace'], '953': [3.7, 700, null, null, 'Loss to BSG dust collection'],
+  '950': [194.3, 700, 94.0, 1.50, 'Furnace discharge (final product)'], '953': [3.7, 700, null, null, 'Loss to BSG dust collection'],
   '956': [100.0, 670, 93.0, 1.50, 'HDRI to EAF (all product; PDF 100 t/h + HBI)'], '951': [1.3, 700, null, null, 'Loss to hot briquette dust collection'],
   '955': [1.8, 70, null, null, 'HBI fines'], '952': [87.5, 100, 93.0, 1.50, 'Cold briquettes (HBI)']
 };
@@ -1253,7 +1251,7 @@ const PDS = {
 // ---------- KPI strip ----------
 // grouped indicator ribbon: [key, label, decimals, sign (+1 higher is better, -1 lower is better, 0 neutral), unit, status fn]
 const KG2 = [
-  ['Production', [['product', 'Production rate', 1, 1, 't/h'], ['Mprod', 'Metallization', 2, 1, '%', v => v < 92 ? 'bad' : v < 92.5 ? 'warn' : ''], ['Cprod', 'Carbon', 2, 0, '%', v => v < 1 || v > 3 ? 'bad' : ''], ['Tprod', 'Discharge temperature', 0, 0, '°C']]],
+  ['Production', [['product', 'Furnace discharge', 1, 1, 't/h'], ['Mprod', 'Metallization', 2, 1, '%', v => v < 92 ? 'bad' : v < 92.5 ? 'warn' : ''], ['Cprod', 'Carbon', 2, 0, '%', v => v < 1 || v > 3 ? 'bad' : ''], ['Tprod', 'Discharge temperature', 0, 0, '°C']]],
   ['Energy & CO₂', [['ngGcalt', 'NG consumption', 3, -1, 'Gcal/t'], ['kWht', 'Power consumption', 1, -1, 'kWh/t'], ['co2t', 'Direct CO₂ emission', 3, -1, 't/t'], ['o2Nm3t', 'Oxygen consumption', 1, 0, 'Nm³/t']]],
   ['Furnace', [['Tb', 'Bustle gas temperature', 0, 0, '°C', v => v > 1050 ? 'bad' : v > 1000 ? 'warn' : ''], ['Ttop', 'Top gas temperature', 0, 0, '°C'], ['dPmbar', 'Furnace pressure drop', 0, 0, 'mbar', v => v > 1400 ? 'warn' : ''], ['Pbo', 'Bustle gas pressure', 3, 0, 'barg']]],
   ['Reducing gas', [['quality', 'Reductant / oxidant ratio', 2, 1, ''], ['h2co', 'Bustle gas H₂/CO', 2, 0, '', v => v < 1.45 ? 'warn' : ''], ['topOxDeg', 'Top gas oxidation degree', 1, 0, '%'], ['utilNet', 'Net gas utilisation', 1, 1, '%']]],
@@ -1308,10 +1306,9 @@ function sheet(r) {
   fl.push(lbl(1092, 260, 'end', [`flue out ${fmt(K.TflueOut, 0)} °C`]));
   fl.push(lbl(1134, 18, 'middle', [`stack ${fmt(K.Tstack, 0)} °C`]));
   fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`]));
-  fl.push(lbl(155, 570, 'start', [`HDRI to EAF ${fmt(K.hdri, 1)} t/h`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`]));
   fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `${fmt(K.dPmbar, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`]));
   fl.push(lbl(204, 356, 'start', ['burden', 'feeders']));
-  fl.push(lbl(124, 514, 'end', ['Furnace discharge', `${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `dust ${fmt(R.bsgDust, 1)} t/h (${fmt(100 * R.bsgDust / K.disch, 1)} %)`]));
+  fl.push(lbl(155, 556, 'start', [`Furnace discharge ${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`]));
   fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`]));
   $('lbl').innerHTML = fl.join('');
 }
@@ -1338,7 +1335,7 @@ function tables(r) {
   // solids
   const S = r.S;
   let s = `<thead><tr><th>Line</th><th class="l">Stream</th><th>t/h</th><th>PDF</th><th>Δ</th><th>°C</th><th>PDF</th><th>Metal. %</th><th>PDF</th><th>C %</th><th>PDF</th><th>Fe met %</th><th>FeO %</th><th>Fe tot %</th></tr></thead><tbody>`;
-  for (const l of ['914', '915', '931', '933', '950', '953', '956']) { const x = S[l], p = PDS[l];
+  for (const l of ['914', '915', '931', '933', '950']) { const x = S[l], p = PDS[l];
     s += `<tr><td>${l}</td><td class="l">${p[4]}</td><td>${fmt(x.t, 1)}</td><td>${fmt(p[0], 1)}</td>${dlt(x.t, p[0], 1)}<td>${fmt(x.T, 0)}</td><td>${fmt(p[1])}</td><td>${x.M != null ? fmt(x.M, 2) : ''}</td><td>${p[2] ?? ''}</td><td>${x.C != null ? fmt(x.C, 2) : ''}</td><td>${p[3] ?? ''}</td><td>${x.Fe != null ? fmt(x.Fe, 2) : ''}</td><td>${x.FeO != null ? fmt(x.FeO, 2) : ''}</td><td>${x.FeT != null ? fmt(x.FeT, 2) : ''}</td></tr>`; }
   $('ts').innerHTML = s + '</tbody>';
   // water & utilities
@@ -1497,7 +1494,7 @@ document.querySelectorAll('#tabs nav button').forEach(b => b.addEventListener('c
 $('cpy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv.join('\n')); $('cpym').textContent = 'Copied.'; } catch (e) { $('cpym').textContent = 'Clipboard blocked here; select the table and copy instead.'; } });
 
 // ---------- sweep ----------
-const YS = [['Mprod', 'Product metallization, %', 2], ['Cprod', 'Product carbon, %', 2], ['product', 'Production, t/h', 1], ['ngGcalt', 'NG, Gcal/t LHV', 3], ['Tb', 'Bustle gas, °C', 0], ['Ttop', 'Top gas, °C', 0], ['ngFuel', 'NG to top gas fuel, Nm³/h', 0], ['flare', 'Top gas to flare, Nm³/h', 0], ['refCH4', 'Reformed gas CH₄, %', 2], ['quality', 'Bustle quality', 2], ['Tair', 'Combustion air preheat, °C', 0], ['TflueOut', 'Flue out of heat recovery, °C', 0], ['kWht', 'Power, kWh/t', 1], ['Tpc', 'Cold process water, °C', 1], ['dPmbar', 'Furnace ΔP, mbar', 0], ['drag', 'Gas drag / burden weight, %', 0], ['co2t', 'Direct CO₂, t/t', 3], ['energyGcalt', 'NG + H₂ energy, Gcal/t', 3], ['vPort', 'Bustle port velocity, m/s', 1], ['refCap', 'Reforming capacity, %', 0], ['kFactor', 'K-factor', 3], ['sr', 'Stoichiometric ratio', 3], ['h2co', 'Bustle H₂/CO', 2], ['utilNet', 'Net reductant utilisation, %', 1], ['topOxDeg', 'Top gas oxidation degree, %', 1], ['acCH4', 'Carbon activity, CH₄ at bustle', 2], ['acCO700', 'Carbon activity, CO at 700 °C', 2], ['c2pct', 'C₂+ in feed gas, %', 2]];
+const YS = [['Mprod', 'Metallization, %', 2], ['Cprod', 'Carbon, %', 2], ['product', 'Furnace discharge, t/h', 1], ['ngGcalt', 'NG, Gcal/t LHV', 3], ['Tb', 'Bustle gas, °C', 0], ['Ttop', 'Top gas, °C', 0], ['ngFuel', 'NG to top gas fuel, Nm³/h', 0], ['flare', 'Top gas to flare, Nm³/h', 0], ['refCH4', 'Reformed gas CH₄, %', 2], ['quality', 'Bustle quality', 2], ['Tair', 'Combustion air preheat, °C', 0], ['TflueOut', 'Flue out of heat recovery, °C', 0], ['kWht', 'Power, kWh/t', 1], ['Tpc', 'Cold process water, °C', 1], ['dPmbar', 'Furnace ΔP, mbar', 0], ['drag', 'Gas drag / burden weight, %', 0], ['co2t', 'Direct CO₂, t/t', 3], ['energyGcalt', 'NG + H₂ energy, Gcal/t', 3], ['vPort', 'Bustle port velocity, m/s', 1], ['refCap', 'Reforming capacity, %', 0], ['kFactor', 'K-factor', 3], ['sr', 'Stoichiometric ratio', 3], ['h2co', 'Bustle H₂/CO', 2], ['utilNet', 'Net reductant utilisation, %', 1], ['topOxDeg', 'Top gas oxidation degree, %', 1], ['acCH4', 'Carbon activity, CH₄ at bustle', 2], ['acCO700', 'Carbon activity, CO at 700 °C', 2], ['c2pct', 'C₂+ in feed gas, %', 2]];
 $('swx').innerHTML = Object.values(META).map(m => `<option value="${m[0]}">${m[1]} (${m[2]})</option>`).join('');
 $('swy').innerHTML = YS.map(y => `<option value="${y[0]}">${y[1]}</option>`).join('');
 $('swx').value = 'o2'; $('swy').value = 'Mprod';
@@ -1548,7 +1545,7 @@ const KG = [
   ['Heat recovery inlet temperature', 'TC-C02-1 → TV-C02-1 on dilution air 750-DA-001; MX-C20.1/.2', 'M5-011/012'],
   ['Ejector stack', 'ST-C10, CP-C11 ejector stack fan', 'M5-031'],
   ['Product discharge', 'PDC TK-H15.1, hot product distributor TK-H16, discharge legs RF-H16.1-.3', 'M5-034, M5-035'],
-  ['HDRI to EAF', 'Feed screws FD-J64.1/.2, HDRI feed bins TK-J65.1/.2, rotary feeder FD-J66', 'M5-036 to 039, M5-058'],
+  ['Discharge to EAF', 'Feed screws FD-J64.1/.2, HDRI feed bins TK-J65.1/.2, rotary feeder FD-J66', 'M5-036 to 039, M5-058'],
   ['Process water', 'FC-E09, FC-E16, TC-E02 on process water distribution', 'M5-084'],
   ['Sea water exchangers', 'HE-E44 stages 1 and 2', 'M5-085, M5-086'],
   ['Machinery cooling water', 'MCW system and distribution', 'M5-094 to 097']];
@@ -1569,7 +1566,7 @@ const NOTES = [
   'NG superheat: raw NG from the NG preheater (with enrichment NG) joins the process gas at the compressor suction to hold suction temperature (2018 design 5,400 Nm³/h at 325 °C, suction 73 °C). It adds hydrocarbons to the feed gas and so lowers the stoichiometric ratio.',
   'Sulfur: total sulfur in feed gas sets the relative reforming capacity from the catalyst table (1–5 ppmv 1.0, 20 ppmv 0.9, 30 ppmv 0.7, 40 ppmv 0.6, interpolated). The methane approach to equilibrium widens with load divided by capacity to the power 1.2, so sulfur and higher feed gas flow both raise CH₄ slip. This mapping from capacity to approach is an engineering approximation; plant slip data at known sulfur levels would calibrate it.',
   'Natural gas: raw NG (enrichment, transition zone, top gas fuel trim, auxiliary burners) and process NG from the HHRU (feed gas mixer) each take an editable composition, normalised to 100 %. Composition flows through every balance, including heating values and NG energy per tonne.',
-  'Solids: oxide Fe, oxygen and gangue are tracked by element. The complete product goes to the EAF as HDRI; only the BSG dust collection loss (1.9 % of discharge) is deducted.',
+  'Solids: oxide Fe, oxygen and gangue are tracked by element. The furnace discharge is the final product: production, metallization and carbon all refer to it, and the discharge-rate target sets it. No dust loss or reoxidation is deducted after the furnace.',
   'Transition zone NG is injected cold and bypasses the NG preheater bundle, which now heats enrichment NG only. The PDF design had both preheated, so furnace energy terms were refitted to the same design targets.',
   'Water: scrubber heat, condensation, make-up and sea water temperatures use simplified circuit models scaled from the design. Treat them as indicative trends.',
   'Limits: steady state only, with no dynamics or controller tuning. Calibrated to one design point, so accuracy falls with distance from it. Equipment limits are flagged against the PDF maximum values, not vendor curves.'];
