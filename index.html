@@ -86,19 +86,18 @@ svg .bg{fill:var(--bg);opacity:.9}
 <svg viewBox="0 0 1200 600" role="img" aria-label="Live flowsheet of the Midrex plant">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
 <!-- solids -->
-<path class="sol" d="M145,22 V70" marker-end="url(#ar)"/>
 <path class="sol" d="M145,470 V585" marker-end="url(#ar)"/>
 <!-- top gas -->
-<path class="hotl" d="M200,92 H300" marker-end="url(#ar)"/>
-<path class="gas" d="M370,78 H450" marker-end="url(#ar)"/>
-<path class="gas" d="M520,80 H582" marker-end="url(#ar)"/>
-<path class="gas" d="M505,62 V38 H465 V60" marker-end="url(#ar)"/>
+<path class="hotl" d="M188,92 H300" marker-end="url(#ar)"/>
+<path class="gas" d="M370,78 H461" marker-end="url(#ar)"/>
+<path class="gas" d="M507,81 H582" marker-end="url(#ar)"/>
+<path class="gas" d="M500,64 V38 H470 V60" marker-end="url(#ar)"/>
 <path class="ng" d="M600,22 V62" marker-end="url(#ar)"/>
 <path class="gas" d="M618,80 H820 V110" marker-end="url(#ar)"/>
 <path class="hotl" d="M740,200 V258" marker-end="url(#ar)"/>
 <!-- reformed gas to bustle -->
 <path class="hotl" d="M560,400 H442" marker-end="url(#ar)"/>
-<path class="hotl" d="M408,400 H262 V330 H202" marker-end="url(#ar)"/>
+<path class="hotl" d="M408,400 H262 V328 H200" marker-end="url(#ar)"/>
 <path class="ng" d="M425,470 V418" marker-end="url(#ar)"/>
 <path class="h2" d="M425,330 V382" marker-end="url(#ar)"/>
 <path class="h2" d="M660,36 V78" marker-end="url(#ar)"/>
@@ -110,30 +109,37 @@ svg .bg{fill:var(--bg);opacity:.9}
 <path class="air" d="M640,200 V236 H540 V480 H640 V442" marker-end="url(#ar)"/>
 <!-- flue -->
 <path class="hotl" d="M610,258 V202" marker-end="url(#ar)" style="stroke-dasharray:2 0"/>
-<path class="hotl" d="M1080,155 H1118" marker-end="url(#ar)"/>
+<path class="hotl" d="M1080,155 H1098 V282 H1112" marker-end="url(#ar)"/>
 <path class="ng" d="M935,85 V108" marker-end="url(#ar)"/>
 <path class="ng" d="M935,200 V232" marker-end="url(#ar)"/>
-<path class="air" d="M1185,290 H1156" marker-end="url(#ar)"/>
+<path class="air" d="M1185,282 H1156" marker-end="url(#ar)"/>
 <!-- water -->
 <!-- units -->
-<path class="u" d="M90,70 H200 V370 L175,460 H115 L90,370 Z"/>
-<line x1="90" y1="300" x2="200" y2="300" stroke="var(--rule)" stroke-dasharray="4 4"/>
-<line x1="90" y1="370" x2="200" y2="370" stroke="var(--rule)" stroke-dasharray="4 4"/>
-<rect class="ox" x="86" y="322" width="8" height="16"/><rect class="ox" x="196" y="322" width="8" height="16"/>
-<text class="un" x="145" y="96" text-anchor="middle">Shaft furnace</text>
-<text class="tg" x="145" y="112" text-anchor="middle">RF-A01</text>
+<rect class="u" x="131" y="24" width="28" height="16" rx="2"/>
+<path class="u" d="M131,40 H159 L150,52 H140 Z"/>
+<path class="u" d="M140,52 L120,74 M145,52 V74 M150,52 L170,74" style="fill:none"/>
+<path class="u" d="M102,82 Q145,64 188,82 V312 H102 Z"/>
+<rect class="u" x="94" y="312" width="102" height="32" rx="3" style="stroke:var(--hot);stroke-width:2"/>
+<g style="fill:var(--hot)"><rect x="100" y="324" width="6" height="8" rx="1"/><rect x="114" y="324" width="6" height="8" rx="1"/><rect x="128" y="324" width="6" height="8" rx="1"/><rect x="156" y="324" width="6" height="8" rx="1"/><rect x="170" y="324" width="6" height="8" rx="1"/><rect x="184" y="324" width="6" height="8" rx="1"/></g>
+<rect class="u" x="106" y="344" width="78" height="48"/>
+<rect class="u" x="98" y="392" width="94" height="16" rx="2"/>
+<path class="u" d="M108,408 H182 L151,470 H139 Z"/>
+<line x1="102" y1="300" x2="188" y2="300" stroke="var(--rule)" stroke-dasharray="4 4"/>
+<text class="un" x="145" y="104" text-anchor="middle">Shaft furnace</text>
+<text class="tg" x="145" y="120" text-anchor="middle">RF-A01</text>
 <text class="vs" x="145" y="290" text-anchor="middle">reduction zone</text>
-<text class="vs" x="145" y="362" text-anchor="middle">transition</text>
+<text class="vs" x="145" y="372" text-anchor="middle">transition</text>
 <text class="v" id="f_M" x="145" y="160" text-anchor="middle"></text>
 <text class="vs" id="f_C" x="145" y="180" text-anchor="middle"></text>
 <text class="vs" id="f_q" x="145" y="200" text-anchor="middle"></text>
 <text class="vs" id="f_r" x="145" y="220" text-anchor="middle"></text>
 <text class="v" id="f_d" x="145" y="246" text-anchor="middle"></text>
 <text class="vs" id="f_g" x="145" y="264" text-anchor="middle" style="font-size:11.5px"></text>
-<rect class="u" x="300" y="55" width="70" height="170" rx="30"/>
+<path class="u" d="M300,80 Q335,52 370,80 V176 L335,225 L300,176 Z"/>
 <text class="un" x="335" y="128" text-anchor="middle">Top gas</text><text class="un" x="335" y="145" text-anchor="middle">scrubber</text>
 <text class="tg" x="335" y="162" text-anchor="middle">SR-A45</text>
-<path class="u" d="M450,60 L520,66 V96 L450,102 Z"/>
+<circle class="u" cx="485" cy="81" r="22"/>
+<path d="M471.8,64.1 L504.1,71.5 M471.8,98.6 L504.1,91.3" style="fill:none;stroke:var(--steel);stroke-width:1.4"/>
 <text class="tg" x="485" y="118" text-anchor="middle">CP-A57/A58</text>
 <circle class="u" cx="600" cy="80" r="17"/><text class="tg" x="578" y="104" text-anchor="end">MX-A55</text>
 <rect class="u" x="600" y="110" width="480" height="90" rx="4"/>
@@ -147,7 +153,8 @@ svg .bg{fill:var(--bg);opacity:.9}
 <text class="vs" id="r_s" x="710" y="362" text-anchor="middle"></text>
 <text class="vs" id="r_f" x="710" y="382" text-anchor="middle"></text>
 <circle class="u" cx="425" cy="400" r="17"/><text class="tg" x="400" y="432" text-anchor="end">MX-A44</text>
-<path class="u" d="M1118,40 H1150 L1156,300 H1112 Z"/>
+<path class="u" d="M1114,40 H1154 L1141,224 L1154,262 V300 H1114 V262 L1127,224 Z"/>
+<ellipse cx="1134" cy="40" rx="20" ry="3.5" style="fill:var(--bg);stroke:var(--steel);stroke-width:1.4"/>
 <text class="tg" x="1134" y="320" text-anchor="middle">ST-C10</text>
 <circle class="u" cx="1110" cy="556" r="16"/><text class="tg" x="1110" y="590" text-anchor="middle">CP-B01</text>
 <!-- labels -->
@@ -1043,10 +1050,10 @@ function sheet(r) {
   const L = r.L, K = r.K, R = r.raw;
   $('f_M').textContent = `M ${fmt(K.Mfurn, 1)} %`;
   $('f_C').textContent = `C ${fmt(K.Cprod, 2)} %`;
-  $('f_q').textContent = `${fmt(K.bustleNm3t, 0)} Nm³/t bustle`;
-  $('f_r').textContent = `pinch capacity ${fmt(K.rCap, 2)}`;
+  $('f_q').textContent = `${fmt(K.bustleNm3t, 0)} Nm³/t`;
+  $('f_r').textContent = `pinch ${fmt(K.rCap, 2)}`;
   $('f_d').textContent = `ΔP ${fmt(K.dPmbar, 0)} mbar`;
-  $('f_g').textContent = `burden drag ${fmt(K.drag, 0)} %`;
+  $('f_g').textContent = `drag ${fmt(K.drag, 0)} %`;
   $('r_d').textContent = `${fmt(K.refDuty, 1)} Gcal/h absorbed`;
   $('r_s').textContent = `CH₄ slip ${fmt(K.refCH4, 2)} % · conv ${fmt(K.refConv, 1)} %`;
   $('r_f').textContent = `flue ${fmt(K.Tflue, 0)} °C · (H₂O+CO₂)/C ${fmt(K.oxRatio, 2)}`;
@@ -1057,7 +1064,7 @@ function sheet(r) {
     <text class="v" x="${x + 43}" y="176" text-anchor="middle" style="font-size:12.5px">${s}</text>`; }).join('') +
     '';
   const fl = [];
-  fl.push(lbl(155, 18, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`]));
+  fl.push(lbl(165, 36, 'start', [`Oxide ${fmt(inp.oxide, 1)} t/h`]));
   fl.push(lbl(205, 84, 'start', [`${F(L['101'].nm3)}`, `${fmt(K.Ttop, 0)} °C`]));
   fl.push(lbl(378, 98, 'start', [F(L['102'].nm3)]));
   fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`]));
