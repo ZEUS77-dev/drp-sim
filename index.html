@@ -112,9 +112,10 @@ svg .bg{fill:var(--bg);opacity:.9}
 <path class="sol" d="M145,562 V594" marker-end="url(#ar)"/>
 <!-- top gas -->
 <path class="hotl" d="M190,100 H262 V46 H335 V56" marker-end="url(#ar)"/>
-<path class="gas" d="M370,84 H461" marker-end="url(#ar)"/>
-<path class="gas" d="M507,81 H582" marker-end="url(#ar)"/>
-<path class="gas" d="M500,64 V38 H470 V60" marker-end="url(#ar)"/>
+<path class="gas" d="M370,84 H446" marker-end="url(#ar)"/>
+<path class="gas" d="M478,81 H492" marker-end="url(#ar)"/>
+<path class="gas" d="M524,81 H582" marker-end="url(#ar)"/>
+<path class="gas" d="M540,81 V40 H455 V64" marker-end="url(#ar)"/>
 <path class="ng" d="M600,22 V62" marker-end="url(#ar)"/>
 <path class="ng" d="M440,50 V82" marker-end="url(#ar)" style="stroke:var(--hot)"/>
 <path class="gas" d="M618,80 H820 V110" marker-end="url(#ar)"/>
@@ -163,9 +164,9 @@ svg .bg{fill:var(--bg);opacity:.9}
 <path class="u" d="M300,80 Q335,52 370,80 V176 L335,225 L300,176 Z"/>
 <text class="un" x="335" y="128" text-anchor="middle">Top gas</text><text class="un" x="335" y="145" text-anchor="middle">scrubber</text>
 <text class="tg" x="335" y="162" text-anchor="middle">SR-A45</text>
-<circle class="u" cx="485" cy="81" r="22"/>
-<path d="M471.8,64.1 L504.1,71.5 M471.8,98.6 L504.1,91.3" style="fill:none;stroke:var(--steel);stroke-width:1.4"/>
-<text class="tg" x="485" y="118" text-anchor="middle">CP-A57/A58</text>
+<circle class="u" cx="463" cy="81" r="15"/><path d="M454,69.5 L476,74.5 M454,92.5 L476,87.5" style="fill:none;stroke:var(--steel);stroke-width:1.3"/>
+<circle class="u" cx="509" cy="81" r="15"/><path d="M500,69.5 L522,74.5 M500,92.5 L522,87.5" style="fill:none;stroke:var(--steel);stroke-width:1.3"/>
+<text class="tg" x="486" y="114" text-anchor="middle">CP-A57 · CP-A58</text>
 <circle class="u" cx="600" cy="80" r="17"/><text class="tg" x="578" y="104" text-anchor="end">MX-A55</text>
 <rect class="u" x="600" y="110" width="480" height="90" rx="4"/>
 <g id="hrb"></g>
@@ -424,10 +425,10 @@ code{font-size:13px}
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.225783,
-    dT1: 86.6012,
-    dT2: 33.0265,
-    bustleLoss: 2.60078e+07,
+    fPox: 0.225782,
+    dT1: 86.6011,
+    dT2: 33.0264,
+    bustleLoss: 2.60116e+07,
     phiRef: 0.332269,
     Ktop: 1.24874,
     furnLoss: 1.03456e+07,
@@ -440,11 +441,11 @@ code{font-size:13px}
     lowLoss: 9.8514,
     rcT: 122.355,
     etaP: 0.733017,
-    boxLoss: 7.82897e+07,
+    boxLoss: 7.83805e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [297514, 252969, 161966, 28275.2, 197967],
-    hrLoss: 2.37719e+07,
+    UA: [297306, 252681, 161804, 28244.8, 197737],
+    hrLoss: 2.41334e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
@@ -456,12 +457,12 @@ code{font-size:13px}
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 3.86491e+07,
-    mcwBase: 2.11632e+07,
+    pwOther: 3.86764e+07,
+    mcwBase: 2.11434e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.43653e+08,
-    QpwD: 2.95145e+08,
+    QrefD: 6.43509e+08,
+    QpwD: 2.95172e+08,
     QmcwD: 2.26948e+07
   };
 
@@ -469,7 +470,7 @@ code{font-size:13px}
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -621,10 +622,17 @@ code{font-size:13px}
       const rc = scale(proc, I.recycle / NM3 / tot(proc));
       const suct = add(proc, rc, nSH);
       const Tsuct = TfromH(suct, Hstream(proc, I.Tps) + Hstream(rc, cal.rcT) + Hstream(nSH, TngPre), 70);
-      const PR = (Pd + PATM) / (Ps + PATM);
-      const Tm = Tsuct + 50; const cpm = cpMix(suct, Tm) / tot(suct);
-      const Tdis = (Tsuct + 273.15) * Math.pow(PR, R / cpm / cal.etaP) - 273.15;
-      const Wcomp = (Hstream(suct, Tdis) - Hstream(suct, Tsuct)) / 0.97 / 3600; // kW
+      // upgraded train (Howden Roots RC-K27849 Rev B): CP-A57 (OIB-200) then CP-A58 (OIB-105) in series, no intercooler.
+      // Polytropic compression at the data-sheet efficiency; the two machines share the head equally (sheet: 6,217 / 6,153 kW),
+      // so the interstage temperature sits midway (sheet: 72.2 -> 138.5 -> 204.2 °C).
+      const PR = (Pd + PATM) / (Ps + PATM), etaC = (I.compEta || 72.1) / 100;
+      const Tm = Tsuct + 65; const cpm = cpMix(suct, Tm) / tot(suct), mExp = R / cpm / etaC;
+      const Tdis = (Tsuct + 273.15) * Math.pow(PR, mExp) - 273.15;
+      const Tint = (Tsuct + Tdis) / 2, PRint = Math.pow((Tint + 273.15) / (Tsuct + 273.15), 1 / mExp), Pint = (Ps + PATM) * PRint - PATM;
+      const Wgas1 = (Hstream(suct, Tint) - Hstream(suct, Tsuct)) / 3600, Wgas2 = (Hstream(suct, Tdis) - Hstream(suct, Tint)) / 3600; // kW
+      const mechF = 6249 / 6217; // gear and bearing losses, brake / gas power on the sheet
+      const Wbrake1 = Wgas1 * mechF, Wbrake2 = Wgas2 * mechF;
+      const Wcomp = (Wbrake1 + Wbrake2) / ((I.motorEta || 97) / 100); // electric kW
 
       // ---- feed gas mixer ----
       const procSH = add(proc, nSH);
@@ -802,7 +810,7 @@ code{font-size:13px}
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR,
+      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -890,6 +898,8 @@ code{font-size:13px}
       refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
       oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
       ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
+      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.Pd + PATM,
+      compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
       tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
@@ -955,7 +965,6 @@ code{font-size:13px}
     chk(K.Tdis > 288, 'alarm', `Compressor discharge ${K.Tdis.toFixed(0)} °C above max 288 °C.`);
     chk(L['112'].nm3 > 215600, 'warn', 'Process gas to feed mixer above design max 215,600 Nm³/h (line 6).');
     chk(L['114'].nm3 > 249500, 'warn', 'Feed gas above design max 249,500 Nm³/h (line 7).');
-    chk(L['105'].nm3 > 218200, 'warn', 'Compressor suction above design max 218,200 Nm³/h (line 32).');
     chk(L['121'].nm3 > 348700, 'warn', 'Bustle gas above design max 348,700 Nm³/h (line 13).');
     chk(K.airMain + K.dil > 295800, 'alarm', `CP-B01 air ${(K.airMain + K.dil).toFixed(0)} Nm³/h exceeds max 295,800 (line 22).`);
     chk(R.xNG > 10000, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 10,000 (line 18).`);
@@ -983,6 +992,10 @@ code{font-size:13px}
     chk(K.Tsuct > 83, 'warn', `Compressor suction ${K.Tsuct.toFixed(0)} °C above max 83 °C (line 32).`);
     chk(K.TswOutPW > 49, 'warn', `Sea water return ${K.TswOutPW.toFixed(1)} °C above 49 °C max.`);
     chk(K.Pd > 2.454, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.454 barg (line 4).`);
+    chk(K.compQ > 244639, 'alarm', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet maximum 244,639 (case A).`);
+    chk(K.compQ > 232876 && K.compQ <= 244639, 'warn', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet normal 232,876.`);
+    chk(K.PdA > 3.599, 'warn', `Compressor discharge ${K.PdA.toFixed(3)} bar a above data-sheet maximum 3.599 bar a (case A).`);
+    chk(Math.max(K.Wbrake1, K.Wbrake2) > 6807, 'warn', `Compressor brake power ${Math.round(Math.max(K.Wbrake1, K.Wbrake2))} kW per machine above data-sheet maximum 6,807 kW (case A).`);
     chk(K.drag > 85, 'alarm', `Gas drag reaches ${K.drag.toFixed(0)} % of burden weight at ${K.zDrag.toFixed(1)} m above the bustle: high risk of burden hanging or fluidization.`);
     chk(K.drag > 70 && K.drag <= 85, 'warn', `Gas drag reaches ${K.drag.toFixed(0)} % of burden weight at ${K.zDrag.toFixed(1)} m above the bustle: approaching hanging/fluidization territory.`);
     chk(K.dPfurn > 1.40, 'warn', `Reduction zone ΔP ${(1000 * K.dPfurn).toFixed(0)} mbar is well above the design value.`);
@@ -1022,7 +1035,9 @@ const G = [
     ['botSeal', 'Bottom seal gas rising into furnace (N₂)', 'Nm³/h', 0, 5000, 10, 'Bottom seal leg RF-D85; pure N₂; 0 = all leaves with the product'],
     ['Ptop', 'Furnace top pressure', 'barg', 0.2, 0.674, 0.001, 'Line 1']]],
   ['Process gas loop', [
-    ['procGas', 'Process gas from scrubber', 'Nm³/h', 150000, 210200, 100, 'Line 2, to compressor (wet basis)'],
+    ['procGas', 'Process gas from scrubber', 'Nm³/h', 150000, 245000, 100, 'Line 2, to compressor (wet basis). Upgraded compressors: normal suction 232,876, maximum 244,639 Nm³/h wet'],
+    ['compEta', 'Compressor polytropic efficiency', '%', 55, 85, 0.1, 'Data sheet RC-K27849 Rev B: 72.1 % normal, 73.9 % case A, 66.7 % case D'],
+    ['motorEta', 'Compressor motor efficiency', '%', 85, 99, 0.1, 'Electric power = brake power ÷ motor efficiency; brake includes gear losses (sheet 6,249 vs 6,217 kW)'],
     ['recycle', 'Compressor recycle', 'Nm³/h', 0, 40000, 100, 'Line 5/10 · TDC-A04 / FV-A58 (inferred); 0 in 2018 design'],
     ['superNG', 'NG superheat to compressor suction', 'Nm³/h', 0, 8000, 10, 'Line 31 · from NG preheater, holds suction temperature (line 32)'],
     ['Tps', 'Process gas leaving scrubber', '°C', 50, 78, 0.1, 'Line 2, sets saturation H₂O (drives K-factor)'],
@@ -1223,7 +1238,7 @@ const HOT = {
   tz: ['Transition zone', ['tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
   cone: ['Lower cone & discharge', ['prodT', 'scaleGas', 'czNG', 'botSeal'], [90, 346, 110, 216]],
   scrub: ['Top gas scrubber SR-A45', ['procGas', 'Tps', 'PscrOn', 'PscrSet', 'oxLoss', 'TpcOn', 'TpcSet', 'Tsw', 'swPW', 'swMCW'], [296, 52, 78, 175]],
-  comp: ['Process gas compressor CP-A57/A58', ['procGas', 'recycle', 'superNG'], [461, 57, 48, 48]],
+  comp: ['Process gas compressors CP-A57 + CP-A58 (in series)', ['procGas', 'recycle', 'superNG', 'compEta', 'motorEta'], [446, 63, 80, 54]],
   ngproc: ['Process NG (HHRU product) to MX-A55', ['feedNG', 'sulfur', 'pCH4','pC2','pC3','pC4','pC5','pC6','pCO2','pN2']],
   mx55: ['Feed gas mixer MX-A55', ['feedNG', 'h2Feed', 'h2FeedT', 'sulfur', 'maxC2'], [581, 61, 38, 38]],
   h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
@@ -1365,8 +1380,8 @@ function sheet(r) {
   fl.push(lbl(198, 88, 'start', [`${F(L['101'].nm3)}`], 'furnace'));
   fl.push(lbl(198, 112, 'start', ['', `${fmt(K.Ttop, 0)} °C`], 'furnace'));
   fl.push(lbl(376, 100, 'start', [F(L['102'].nm3)], 'scrub'));
-  fl.push(lbl(485, 138, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`], 'comp'));
-  fl.push(lbl(506, 30, 'start', [`recycle ${fmt(inp.recycle / 1000, 1)}k`], 'comp'));
+  fl.push(lbl(486, 132, 'middle', [`${fmt(K.Wcomp / 1000, 2)} MW`, `${fmt(K.Pd, 2)} barg · ${fmt(K.Tdis, 0)} °C`, `interstage ${fmt(K.Tint, 0)} °C`], 'comp'));
+  fl.push(lbl(470, 31, 'start', [`recycle ${fmt(inp.recycle / 1000, 1)}k`], 'comp'));
   fl.push(lbl(610, 18, 'start', [`NG ${F(inp.feedNG)}`], 'ngproc'));
   fl.push(lbl(680, 72, 'start', [`Feed gas ${F(L['114'].nm3)} · CH₄ ${fmt(L['114'].pct.CH4, 1)} %`], 'mx55'));
   fl.push(lbl(668, 34, 'start', [`H₂ ${fmt(inp.h2Feed, 0)} · ${fmt(inp.h2FeedT, 0)} °C`], 'h2f'));
@@ -1460,7 +1475,7 @@ function tables(r) {
     ['Sea water out of MCW HX', '°C', K.TswOutMCW, 43, '596'],
     ['MCW heat load', 'Gcal/h', K.Qmcw, 5.42, '701/702'],
     ['Power, major machines', null],
-    ['Process gas compressors', 'kW', K.Wcomp, null, 'CP-A57/A58'],
+    ['Process gas compressors (electric)', 'kW', K.Wcomp, null, 'CP-A57 + CP-A58 in series'],
     ['Main air blower (combustion + dilution air)', 'kW', K.Wblow, null, 'CP-B01'],
     ['Dilution air to flue gas', 'Nm³/h', K.dil, 0, '406'],
     ['Ejector stack fan', 'kW', K.Wej, null, 'CP-C11'],
@@ -1544,6 +1559,15 @@ function gauges(r) {
       ['a_C via CO, at 700 °C', K.acCO700, 0, 12, [0, 0], 1, 2, 'Lower furnace temperatures'],
       ['a_C via CO + H₂, at 700 °C', K.acCOH2700, 0, 12, [0, 0], 1, 2, ''],
       ['a_C via CH₄ cracking, at 700 °C', K.acCH4700, 0, 12, [0, 0], 1, 2, '']]],
+    ['Process gas compressors CP-A57 + CP-A58 (data sheet RC-K27849 Rev B)', [
+      ['Suction flow, wet', K.compQ, 150000, 260000, [195000, 232876], 244639, 0, 'Nm³/h; normal 232,876, maximum 244,639 (case A)'],
+      ['Suction pressure', K.PsA, 1.1, 1.6, [1.317, 1.483], null, 3, 'bar a; sheet 1.367 normal'],
+      ['Discharge pressure', K.PdA, 2.6, 3.8, [3.0, 3.423], 3.599, 3, 'bar a; sheet 3.423 normal, 3.599 maximum'],
+      ['Interstage temperature', K.Tint, 100, 170, [130, 141], null, 1, '°C after CP-A57; sheet 138.5'],
+      ['Discharge temperature', K.Tdis, 150, 240, [190, 209], null, 1, '°C after CP-A58; sheet 204.2'],
+      ['Brake power CP-A57', K.Wbrake1, 3000, 7500, [5800, 6807], 6807, 0, 'kW; sheet 6,249 normal, 6,807 maximum'],
+      ['Brake power CP-A58', K.Wbrake2, 3000, 7500, [5800, 6757], 6807, 0, 'kW; sheet 6,186 normal, 6,757 maximum'],
+      ['Polytropic head', K.compHead, 100000, 220000, [150000, 185000], null, 0, 'N·m/kg; sheet 172,229 normal']]],
     ['Minimum operating values (manual 19.9)', [
       ['Reformed gas CO₂', K.refCO2, 0, 5, [I.minRefCO2, 5], I.minRefCO2, 2, `vol %; minimum ${fmt(I.minRefCO2, 2)}`],
       ['Reformed gas H₂/CO', K.refH2CO, 1.0, 2.2, [I.minRefH2CO, 2.2], I.minRefH2CO, 2, `minimum ${fmt(I.minRefH2CO, 2)}`],
