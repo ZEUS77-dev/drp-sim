@@ -1248,7 +1248,7 @@ function sheet(r) {
   fl.push(lbl(155, 570, 'start', [`HDRI to EAF ${fmt(K.hdri, 1)} t/h`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`]));
   fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `${fmt(K.dPmbar, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`]));
   fl.push(lbl(204, 356, 'start', ['burden', 'feeders']));
-  fl.push(lbl(132, 548, 'end', [`${fmt(K.disch, 1)} t/h`, `${fmt(K.Tprod, 0)} °C`]));
+  fl.push(lbl(124, 514, 'end', ['Furnace discharge', `${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `dust ${fmt(R.bsgDust, 1)} t/h (${fmt(100 * R.bsgDust / K.disch, 1)} %)`]));
   fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`]));
   $('lbl').innerHTML = fl.join('');
 }
