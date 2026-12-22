@@ -92,53 +92,53 @@
 
   // ---------- calibration (fitted to Rev C design case, see calibrate.js) ----------
   const CAL = {
-    fPox: 0.224922,
-    dT1: 95.7278,
-    dT2: -30.1003,
-    bustleLoss: 2.61325e+07,
+    fPox: 0.225358,
+    dT1: 93.4413,
+    dT2: -13.4042,
+    bustleLoss: 2.60998e+07,
     botSealUp: 0,
-    phiRef: 0.383096,
-    Ktop: 1.23059,
-    furnLoss: -1.98878e+06,
-    kMet: 2.20189,
+    phiRef: 0.374958,
+    Ktop: 1.25326,
+    furnLoss: 4.10816e+06,
+    kMet: 2.15762,
     Minf: 0.995,
     aB: 0.27,
     aTZ: 0.718,
     aCZ: 0.6,
     dTrz: 80,
-    lowLoss: 19.2267,
+    lowLoss: 24.4454,
     rcT: 122.355,
-    etaP: 0.726728,
-    boxLoss: 1.08678e+07,
+    etaP: 0.730277,
+    boxLoss: 5.76635e+07,
     dTbox: 195,
     dTflue: 25,
-    UA: [275844, 255933, 167465, 29496.6, 192772],
-    hrLoss: 1.93937e+07,
+    UA: [292274, 253522, 163039, 28422, 195714],
+    hrLoss: 2.3988e+07,
     TmidFG: 340,
     dPscrub: 0.108,
     dPme: 0.001,
-    fErg: 0.412734,
+    fErg: 0.403281,
     kPort: 4.92071,
     dPbo: 0.054,
     dPrb: 0.102,
-    cScale: 0.670396,
+    cScale: 0.669565,
     dPref: 0.254,
     dPpre: 0.045,
     dPmix: 0.01,
-    pwOther: 3.55481e+07,
-    mcwBase: 2.11981e+07,
+    pwOther: 3.39828e+07,
+    mcwBase: 2.11685e+07,
     mkOther: 64.97,
     metE: 60000,
-    QrefD: 6.4984e+08,
-    QpwD: 2.95163e+08,
+    QrefD: 6.47589e+08,
+    QpwD: 2.95181e+08,
     QmcwD: 2.26948e+07
   };
 
   const DEFAULTS = {
     oxide: 308.6, feoOx: 0.28, gangue: 2.97, loi: 1.42, oxLoss: 1.463,
-    tzNG: 5400, czNG: 0, upperSeal: 649,
+    tzNG: 5400, czNG: 0, upperSeal: 681,
     procGas: 201000, recycle: 0, superNG: 5400, Tps: 63, Ptop: 0.408,
-    feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000,
+    feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
@@ -313,7 +313,7 @@
       const Gb = tot(bn); Gb_ratio = Gb * NM3 / REF.bustle;
 
       // ---- pressures (quadratic in flow) ----
-      const erg = ergun(I, cal, top.n, top.T, add(bn, nTZ, nCZ, nBS), Tb, I.Ptop);
+      const erg = ergun(I, cal, top.n, top.T, add(bn, nTZ, nCZ, nBS, nRH), Tb, I.Ptop);
       Pbustle = erg.Pb;
       const aPort = Math.PI / 4 * (I.nPortA * (I.dPortA / 1000) ** 2 + I.nPortB * (I.dPortB / 1000) ** 2);
       const rhoB = (Pbustle + PATM) * 1e5 * mwMix(bn) / (8314.46 * (Tb + 273.15));
@@ -326,9 +326,9 @@
       Pd = Ppre + cal.dPmix * feedFlowRatio ** 2;
 
       // ---- shaft furnace ----
-      const lowerGas = add(bn, nTZ, nCZ, nBS);
+      const lowerGas = add(bn, nTZ, nCZ, nBS, nRH); // reheat reformed gas (line 37) enters the lower furnace
       const hcC = n => { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; };
-      const CbHC = hcC(bn), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
+      const CbHC = hcC(bn) + hcC(nRH), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
       const Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
       const hcLeft = CbHC + CtzHC + CczHC - Cdep;
       const xiR = cal.phiRef * hcLeft;
@@ -359,10 +359,10 @@
       const Trz = Tb - cal.dTrz;
       const mProd = { Fe: FeTot * M * 55.845 / 1000, FeO: Oprod * 71.85 / 1000, G: mOx.G, C: Cdep * 12.011 / 1000 };
       const mRZ = Object.assign({}, mProd, { C: Cred * 12.011 / 1000 });
-      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25);
+      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25) + Hsens(nRH, Trz) - Hsens(nRH, I.reheatT ?? I.Tref);
       const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
       // energy -> top gas T
-      const Hin = Hstream(bn, Tb) + Hstream(nTZ, I.tzT) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
+      const Hin = Hstream(bn, Tb) + Hstream(nRH, I.reheatT ?? I.Tref) + Hstream(nTZ, I.tzT) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
         + hSol(mOx, 25) + hSol(lossSol, 25) + loiH2O * (-285830);
       const Hout0 = hSol(mProd, Tprod) + cal.furnLoss;
       const Ttop = (function () { let T = top.T; for (let i = 0; i < 30; i++) { const f = Hstream(topN, T) + hSol(lossSol, T) - (Hin - Hout0); const d = cpMix(topN, T) + cpSol(lossSol); T -= f / d; } return T; })();
@@ -511,7 +511,7 @@
     L['114'] = g(R.feed, R.TfgMix, R.Pd - 0.017);
     L['115'] = g(R.feed, R.TfgPre, R.Pd - 0.074);
     L['116'] = g(R.ref.out.n, I.Tref, R.PrefOut);
-    L['37'] = g(R.nRH, I.Tref, R.PrefOut);
+    L['37'] = g(R.nRH, I.reheatT ?? I.Tref, R.PrefOut);
     L['121'] = g(R.bn, R.Tb, R.Pbustle + 0.054);
     L['141'] = g(R.tgf, R.Tfs, R.Pscr);
     L['142'] = g(scale(R.tgf, 1 - R.beta), R.Tfs, R.Pscr);
