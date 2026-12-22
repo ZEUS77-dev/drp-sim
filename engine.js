@@ -141,6 +141,7 @@
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
+    minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
     rCO2: 1.19, rCH4: 88.52, rN2: 3.51, rC2: 4.24, rC3: 1.67, rC4: 0.66, rC5: 0.18, rC6: 0.03,
     pCO2: 1.25, pCH4: 89.79, pN2: 4.11, pC2: 3.82, pC3: 0.86, pC4: 0.14, pC5: 0.02, pC6: 0.01,
     hCO2: 1.18, hCH4: 78.71, hN2: 3.24, hC2: 6.77, hC3: 5.74, hC4: 3.30, hC5: 0.93, hC6: 0.13,
@@ -478,6 +479,16 @@
     return post(RES, D);
   }
 
+  // carbon activity (graphite = 1) from gas composition at T (degC) and P (bar abs)
+  function carbonAct(n, T, Pbar) {
+    const TK = T + 273.15, Pa = Pbar / PATM, N = tot(n), y = k => (n[k] || 0) / N;
+    const Kb = Math.exp(-(170700 - 174.5 * TK) / (8.314 * TK));      // C + CO2 = 2CO
+    const Kw = Math.exp(4400 / TK - 4.036);                           // CO + H2O = CO2 + H2
+    const Kh = Kb * Kw;                                               // C + H2O = CO + H2
+    const Km = Math.exp(-(90165 - 109.56 * TK) / (8.314 * TK));      // CH4 = C + 2H2
+    const pCO = y('CO') * Pa, pCO2 = Math.max(y('CO2'), 1e-6) * Pa, pH2 = Math.max(y('H2'), 1e-6) * Pa, pH2O = Math.max(y('H2O'), 1e-6) * Pa, pCH4 = y('CH4') * Pa;
+    return { co: pCO * pCO / (pCO2 * Kb), coh2: pCO * pH2 / (pH2O * Kh), ch4: Km * pCH4 / (pH2 * pH2) };
+  }
   function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
   function post(R, D) {
     const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
@@ -547,6 +558,21 @@
       oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
       iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre,
       kFactor: (R.feed.CO || 0) * (R.feed.H2 || 0) / ((R.feed.H2O || 1e-9) * tot(R.feed)),
+      ...(() => { // reducing gas utilisation
+        const t = R.top.n, b = R.bn, red = n => (n.H2 || 0) + (n.CO || 0), ox = n => (n.H2O || 0) + (n.CO2 || 0);
+        return { topOxDeg: 100 * ox(t) / (red(t) + ox(t)), utilNet: 100 * (1 - red(t) / red(b)), etaH2: 100 * (t.H2O || 0) / ((t.H2 || 0) + (t.H2O || 0)), etaCO: 100 * (t.CO2 || 0) / ((t.CO || 0) + (t.CO2 || 0)),
+          redPerT: red(b) * NM3 / R.product, reqRatio: red(b) / Math.max(R.Orem, 1) }; })(),
+      ...(() => { // carburizing potential of the bustle gas, at bustle and at 700 degC
+        const P = R.Pbustle + PATM, a = carbonAct(R.bn, R.Tb, P), c = carbonAct(R.bn, 700, P);
+        return { acCO: a.co, acCOH2: a.coh2, acCH4: a.ch4, acCO700: c.co, acCOH2700: c.coh2, acCH4700: c.ch4 }; })(),
+      ...(() => { // heavy hydrocarbons in feed gas
+        const f = R.feed, N = tot(f), c2 = ['C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14'].reduce((s, k) => s + (f[k] || 0), 0), hc = hcCarbon(f);
+        return { c2pct: 100 * c2 / N, c2Cshare: 100 * (hc - (f.CH4 || 0)) / hc }; })(),
+      ...(() => { // catalyst activity: model approach and optional back-calculation from measured CH4
+        const o = R.ref.out.n, N = tot(o), P = (R.PrefOut + PATM), out = { approach: R.dT1eff, approachDesign: R.cal.dT1, activity: 100 * R.cal.dT1 / R.dT1eff, measApproach: null, measActivity: null };
+        if (I.measCH4 > 0) { const yCH4 = I.measCH4 / 100, y = k => (o[k] || 0) / N; const Q = y('CO') * y('H2') ** 3 * P * P / (yCH4 * y('H2O'));
+          const Teq = 26830 / (30.114 - Math.log(Q)) - 273.15; out.measApproach = I.Tref - Teq; out.measActivity = 100 * R.cal.dT1 / Math.max(out.measApproach, 1); }
+        return out; })(),
       sr: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed),
       refH2CO: (R.ref.out.n.H2 || 0) / (R.ref.out.n.CO || 1), refCO2: pct(R.ref.out.n).CO2,
       superNG: I.superNG,
@@ -596,6 +622,11 @@
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
     chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);
+    chk(K.refCO2 < I.minRefCO2, 'warn', `Reformed gas CO₂ ${K.refCO2.toFixed(2)} % below the minimum ${I.minRefCO2.toFixed(2)} %.`);
+    chk(K.refH2CO < I.minRefH2CO, 'warn', `Reformed gas H₂/CO ${K.refH2CO.toFixed(2)} below the minimum ${I.minRefH2CO.toFixed(2)}.`);
+    chk(I.Tref < I.minTref, 'alarm', `Reformed gas temperature ${I.Tref.toFixed(0)} °C below the minimum ${I.minTref.toFixed(0)} °C.`);
+    chk(K.c2pct > I.maxC2, 'warn', `C₂+ hydrocarbons ${K.c2pct.toFixed(2)} % in feed gas above ${I.maxC2.toFixed(2)} %: heavy hydrocarbon carbon risk on the catalyst.`);
+    chk(K.measActivity != null && K.measActivity < 70, 'warn', `Back-calculated catalyst activity ${(K.measActivity || 0).toFixed(0)} % of design (approach ${(K.measApproach || 0).toFixed(0)} K).`);
     chk(K.kFactor > 0.74, 'alarm', `Feed gas K-factor ${K.kFactor.toFixed(2)} above 0.74: carbon deposition from CO likely on the reformer catalyst.`);
     chk(K.kFactor > 0.70 && K.kFactor <= 0.74, 'warn', `Feed gas K-factor ${K.kFactor.toFixed(2)} near the 0.74 limit (typical 0.4 to 0.7).`);
     chk(K.sr < 1.25, 'alarm', `Stoichiometric ratio ${K.sr.toFixed(2)} well below the typical 1.37: high tendency to form carbon from CO.`);

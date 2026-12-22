@@ -53,17 +53,20 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px}
 
 <main>
 <style>
-#kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--rule)}
-@media(max-width:1100px){#kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
-#kpis .k:nth-child(6n){border-right:0}
-@media(max-width:560px){#kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.k{padding:6px 10px 6px 14px;border-right:1px solid var(--rule)}
-.k:last-child{border-right:0}
-.k span{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
-.k b{display:block;font-size:17px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.k b small{font-size:13px;font-weight:400;color:var(--mute);margin-left:3px}
-.k b i{font-style:normal;font-size:13px;font-weight:500;color:var(--mute);margin-left:6px}
-.k b i.up{color:var(--ok)}.k b i.dn{color:var(--ox)}.k.bad b{color:var(--ox)}
+#kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+@media(max-width:1150px){#kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){#kpis{grid-template-columns:minmax(0,1fr)}}
+.kg{padding:7px 14px 8px;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-bottom:-1px}
+.kg h3{font-size:13px;font-weight:600;margin:0 0 3px}
+.kr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:baseline;font-size:13px;line-height:1.5}
+.kr span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kr b{font-size:14px;font-weight:600;white-space:nowrap;text-align:right}
+.kr b small{font-size:12px;font-weight:400;color:var(--mute);margin-left:3px}
+.kr i{font-style:normal;font-size:12px;color:var(--mute);text-align:right;white-space:nowrap;min-width:0}
+.kr i:empty{display:none}
+.kr:has(i:empty){grid-template-columns:minmax(0,1fr) auto}
+.kr i.up{color:var(--ok)}.kr i.dn{color:var(--ox)}
+.kr.bad b{color:var(--ox)}.kr.warn b{color:var(--warn)}
 #fs{padding:6px 20px 0}
 #fs svg{width:100%;height:auto;display:block;max-height:calc(100vh - 170px);margin:0 auto}
 svg text{font-family:Inter,sans-serif;fill:var(--ink)}
@@ -192,6 +195,7 @@ td.d.up{color:var(--ok)}td.d.dn{color:var(--ox)}
 .ebar{display:grid;grid-template-columns:minmax(120px,240px) minmax(0,1fr) 80px;gap:10px;align-items:center;font-size:14px;padding:3px 0}
 .ebar div{height:10px;background:var(--hot);border-radius:2px}
 .ebar.cool div{background:var(--gas)}
+.gzh{font-size:15px;font-weight:600;margin:18px 0 2px}
 .gz{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr) 92px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
 .gz b{font-size:18px;text-align:right}
 .gz .tr{position:relative;height:14px;background:var(--sub);border:1px solid var(--rule);border-radius:7px}
@@ -208,7 +212,7 @@ code{font-size:13px}
 <button role="tab" data-p="ps">Solids</button>
 <button role="tab" data-p="pw">Water &amp; utilities</button>
 <button role="tab" data-p="pe">Energy</button>
-<button role="tab" data-p="pc">Carbon &amp; reforming</button>
+<button role="tab" data-p="pc">Process indicators</button>
 <button role="tab" data-p="pf">Furnace ΔP</button>
 <button role="tab" data-p="sw">Sensitivity sweep</button>
 <button role="tab" data-p="pk">P&amp;ID context</button>
@@ -223,8 +227,8 @@ code{font-size:13px}
 <div class="pane" id="pw"><div class="scroll"><table id="tw"></table></div></div>
 <div class="pane" id="pe"><div id="te"></div></div>
 <div class="pane" id="pc">
-<h2 id="pch">Carbon deposition and reforming indicators</h2>
-<p>K-factor is the equilibrium constant of C + H₂O = CO + H₂ evaluated at one atmosphere from the feed gas analysis: K = y<sub>CO</sub>·y<sub>H₂</sub>/y<sub>H₂O</sub>. Higher K means more tendency to deposit carbon from CO; most catalyst runs without carbon up to 0.74, and MIDREX plants typically run 0.4 to 0.7. The stoichiometric ratio is (CO₂ + H₂O)/C in hydrocarbons in the feed gas, typically about 1.37; lower means more carbon tendency. Bustle H₂/CO is usually 1.5 to 1.6; lower points to low water in the feed gas.</p>
+<h2 id="pch">Process indicators</h2>
+<p>Green bands show the usual operating range, red lines the limits, and black marks the current case. Carbon activity above 1 means the gas tends to deposit carbon by that reaction at that temperature.</p>
 <div id="gauges"></div>
 </div>
 <div class="pane" id="pf">
@@ -435,6 +439,7 @@ code{font-size:13px}
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     reox: 1.0, tzT: 25, sulfur: 3, dilAir: 0,
+    minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
     rCO2: 1.19, rCH4: 88.52, rN2: 3.51, rC2: 4.24, rC3: 1.67, rC4: 0.66, rC5: 0.18, rC6: 0.03,
     pCO2: 1.25, pCH4: 89.79, pN2: 4.11, pC2: 3.82, pC3: 0.86, pC4: 0.14, pC5: 0.02, pC6: 0.01,
     hCO2: 1.18, hCH4: 78.71, hN2: 3.24, hC2: 6.77, hC3: 5.74, hC4: 3.30, hC5: 0.93, hC6: 0.13,
@@ -772,6 +777,16 @@ code{font-size:13px}
     return post(RES, D);
   }
 
+  // carbon activity (graphite = 1) from gas composition at T (degC) and P (bar abs)
+  function carbonAct(n, T, Pbar) {
+    const TK = T + 273.15, Pa = Pbar / PATM, N = tot(n), y = k => (n[k] || 0) / N;
+    const Kb = Math.exp(-(170700 - 174.5 * TK) / (8.314 * TK));      // C + CO2 = 2CO
+    const Kw = Math.exp(4400 / TK - 4.036);                           // CO + H2O = CO2 + H2
+    const Kh = Kb * Kw;                                               // C + H2O = CO + H2
+    const Km = Math.exp(-(90165 - 109.56 * TK) / (8.314 * TK));      // CH4 = C + 2H2
+    const pCO = y('CO') * Pa, pCO2 = Math.max(y('CO2'), 1e-6) * Pa, pH2 = Math.max(y('H2'), 1e-6) * Pa, pH2O = Math.max(y('H2O'), 1e-6) * Pa, pCH4 = y('CH4') * Pa;
+    return { co: pCO * pCO / (pCO2 * Kb), coh2: pCO * pH2 / (pH2O * Kh), ch4: Km * pCH4 / (pH2 * pH2) };
+  }
   function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
   function post(R, D) {
     const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
@@ -841,6 +856,21 @@ code{font-size:13px}
       oxideNet: R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G, FeTotOx: 100 * R.FeTot * 55.845 / 1000 / (R.mOx.Fe2O3 + R.mOx.FeO + R.mOx.G),
       iter: R.iter, Tair: R.TairHot, TfgPre: R.TfgPre, TngPre: R.TngPre,
       kFactor: (R.feed.CO || 0) * (R.feed.H2 || 0) / ((R.feed.H2O || 1e-9) * tot(R.feed)),
+      ...(() => { // reducing gas utilisation
+        const t = R.top.n, b = R.bn, red = n => (n.H2 || 0) + (n.CO || 0), ox = n => (n.H2O || 0) + (n.CO2 || 0);
+        return { topOxDeg: 100 * ox(t) / (red(t) + ox(t)), utilNet: 100 * (1 - red(t) / red(b)), etaH2: 100 * (t.H2O || 0) / ((t.H2 || 0) + (t.H2O || 0)), etaCO: 100 * (t.CO2 || 0) / ((t.CO || 0) + (t.CO2 || 0)),
+          redPerT: red(b) * NM3 / R.product, reqRatio: red(b) / Math.max(R.Orem, 1) }; })(),
+      ...(() => { // carburizing potential of the bustle gas, at bustle and at 700 degC
+        const P = R.Pbustle + PATM, a = carbonAct(R.bn, R.Tb, P), c = carbonAct(R.bn, 700, P);
+        return { acCO: a.co, acCOH2: a.coh2, acCH4: a.ch4, acCO700: c.co, acCOH2700: c.coh2, acCH4700: c.ch4 }; })(),
+      ...(() => { // heavy hydrocarbons in feed gas
+        const f = R.feed, N = tot(f), c2 = ['C2H6', 'C3H8', 'C4H10', 'C5H12', 'C6H14'].reduce((s, k) => s + (f[k] || 0), 0), hc = hcCarbon(f);
+        return { c2pct: 100 * c2 / N, c2Cshare: 100 * (hc - (f.CH4 || 0)) / hc }; })(),
+      ...(() => { // catalyst activity: model approach and optional back-calculation from measured CH4
+        const o = R.ref.out.n, N = tot(o), P = (R.PrefOut + PATM), out = { approach: R.dT1eff, approachDesign: R.cal.dT1, activity: 100 * R.cal.dT1 / R.dT1eff, measApproach: null, measActivity: null };
+        if (I.measCH4 > 0) { const yCH4 = I.measCH4 / 100, y = k => (o[k] || 0) / N; const Q = y('CO') * y('H2') ** 3 * P * P / (yCH4 * y('H2O'));
+          const Teq = 26830 / (30.114 - Math.log(Q)) - 273.15; out.measApproach = I.Tref - Teq; out.measActivity = 100 * R.cal.dT1 / Math.max(out.measApproach, 1); }
+        return out; })(),
       sr: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed),
       refH2CO: (R.ref.out.n.H2 || 0) / (R.ref.out.n.CO || 1), refCO2: pct(R.ref.out.n).CO2,
       superNG: I.superNG,
@@ -890,6 +920,11 @@ code{font-size:13px}
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
     chk(K.refCH4 > 2.5, 'warn', `Reformed gas CH4 slip ${K.refCH4.toFixed(2)} % high.`);
+    chk(K.refCO2 < I.minRefCO2, 'warn', `Reformed gas CO₂ ${K.refCO2.toFixed(2)} % below the minimum ${I.minRefCO2.toFixed(2)} %.`);
+    chk(K.refH2CO < I.minRefH2CO, 'warn', `Reformed gas H₂/CO ${K.refH2CO.toFixed(2)} below the minimum ${I.minRefH2CO.toFixed(2)}.`);
+    chk(I.Tref < I.minTref, 'alarm', `Reformed gas temperature ${I.Tref.toFixed(0)} °C below the minimum ${I.minTref.toFixed(0)} °C.`);
+    chk(K.c2pct > I.maxC2, 'warn', `C₂+ hydrocarbons ${K.c2pct.toFixed(2)} % in feed gas above ${I.maxC2.toFixed(2)} %: heavy hydrocarbon carbon risk on the catalyst.`);
+    chk(K.measActivity != null && K.measActivity < 70, 'warn', `Back-calculated catalyst activity ${(K.measActivity || 0).toFixed(0)} % of design (approach ${(K.measApproach || 0).toFixed(0)} K).`);
     chk(K.kFactor > 0.74, 'alarm', `Feed gas K-factor ${K.kFactor.toFixed(2)} above 0.74: carbon deposition from CO likely on the reformer catalyst.`);
     chk(K.kFactor > 0.70 && K.kFactor <= 0.74, 'warn', `Feed gas K-factor ${K.kFactor.toFixed(2)} near the 0.74 limit (typical 0.4 to 0.7).`);
     chk(K.sr < 1.25, 'alarm', `Stoichiometric ratio ${K.sr.toFixed(2)} well below the typical 1.37: high tendency to form carbon from CO.`);
@@ -1003,6 +1038,12 @@ const G = [
     ['Tsw', 'Sea water supply', '°C', 20, 38, 0.1, 'Line 557'],
     ['swPW', 'Sea water to process water HX', 'm³/h', 5000, 12000, 10, 'Line 538 · HE-E44'],
     ['swMCW', 'Sea water to MCW HX', 'm³/h', 500, 1002, 5, 'Line 595']]],
+  ['Operating limits & lab data', [
+    ['minRefCO2', 'Minimum CO₂ in reformed gas', 'vol %', 0, 5, 0.05, 'Manual 19.9.1; default is a placeholder, set your plant value'],
+    ['minRefH2CO', 'Minimum H₂/CO in reformed gas', '–', 1.0, 2.0, 0.01, 'Manual 19.9.2; default is a placeholder, set your plant value'],
+    ['minTref', 'Minimum reformer temperature', '°C', 800, 1000, 1, 'Manual 19.9.3; default is a placeholder, set your plant value'],
+    ['maxC2', 'Maximum C₂+ in feed gas', 'vol %', 0, 5, 0.05, 'Heavy hydrocarbon carbon risk threshold (manual 19.4.8–19.4.10)'],
+    ['measCH4', 'Measured CH₄ in reformed gas', 'vol %', 0, 5, 0.01, 'Lab or analyser value; 0 = not used. Back-calculates catalyst approach and activity']]],
   ['Product', [
     ['reox', 'Metallization loss to EAF', 'pts', 0, 3, 0.05, 'Line 956 vs 950; all product goes to the EAF as HDRI']]]
 ];
@@ -1125,16 +1166,19 @@ const PDS = {
 };
 
 // ---------- KPI strip ----------
-const KP = [
-  ['product', 'Product', 1, 1, 't/h'], ['Mprod', 'Metallization', 2, 1, '%'], ['Cprod', 'Carbon', 2, 0, '%'],
-  ['ngGcalt', 'NG (LHV)', 3, -1, 'Gcal/t'], ['kWht', 'Power', 1, -1, 'kWh/t'], ['Tb', 'Bustle gas', 0, 0, '°C'],
-  ['Ttop', 'Top gas', 0, 0, '°C'], ['dPmbar', 'Furnace ΔP', 0, 0, 'mbar'], ['drag', 'Burden drag', 0, -1, '%'], ['co2t', 'CO₂', 3, -1, 't/t'], ['kFactor', 'K-factor', 3, -1, ''], ['sr', 'Stoich. ratio', 2, 0, '']
+// grouped indicator ribbon: [key, label, decimals, sign (+1 higher is better, -1 lower is better, 0 neutral), unit, status fn]
+const KG2 = [
+  ['Production', [['product', 'Product', 1, 1, 't/h'], ['Mprod', 'Metal.', 2, 1, '%', v => v < 92 ? 'bad' : v < 92.5 ? 'warn' : ''], ['Cprod', 'Carbon', 2, 0, '%', v => v < 1 || v > 3 ? 'bad' : ''], ['Tprod', 'Discharge', 0, 0, '°C']]],
+  ['Energy & CO₂', [['ngGcalt', 'NG', 3, -1, 'Gcal/t'], ['kWht', 'Power', 1, -1, 'kWh/t'], ['co2t', 'CO₂', 3, -1, 't/t'], ['o2Nm3t', 'O₂', 1, 0, 'Nm³/t']]],
+  ['Furnace', [['Tb', 'Bustle gas', 0, 0, '°C', v => v > 1050 ? 'bad' : v > 1000 ? 'warn' : ''], ['Ttop', 'Top gas', 0, 0, '°C'], ['dPmbar', 'ΔP', 0, 0, 'mbar', v => v > 1400 ? 'warn' : ''], ['drag', 'Burden drag', 0, -1, '%', v => v > 85 ? 'bad' : v > 70 ? 'warn' : '']]],
+  ['Reducing gas', [['quality', 'R/O ratio', 2, 1, ''], ['h2co', 'H₂/CO', 2, 0, '', v => v < 1.45 ? 'warn' : ''], ['topOxDeg', 'Top gas ox.', 1, 0, '%'], ['utilNet', 'Utilisation', 1, 1, '%']]],
+  ['Carbon & reforming', [['kFactor', 'K-factor', 3, -1, '', v => v > 0.74 ? 'bad' : v > 0.70 ? 'warn' : ''], ['sr', 'SR', 2, 0, '', v => v < 1.25 ? 'bad' : v < 1.32 ? 'warn' : ''], ['refCH4', 'CH₄ slip', 2, -1, '%', v => v > 2.5 ? 'warn' : ''], ['activity', 'Catalyst', 0, 1, '%', v => v < 70 ? 'warn' : '']]]
 ];
 function dcls(d, s) { return !s || Math.abs(d) < 1e-9 ? '' : (d * s > 0 ? 'up' : 'dn'); }
 function kpis(r) {
-  $('kpis').innerHTML = KP.map(([k, lab, d, s, u]) => { const v = r.K[k], dv = v - ref.K[k];
-    const bad = (k === 'Mprod' && v < 92) || (k === 'Tb' && v > 1000) || (k === 'Cprod' && (v < 1 || v > 3)) || (k === 'drag' && v > 70) || (k === 'kFactor' && v > 0.70) || (k === 'sr' && v < 1.32);
-    return `<div class="k${bad ? ' bad' : ''}"><span>${lab}</span><b>${fmt(v, d)}<small>${u}</small><i class="${dcls(dv, s)}">${Math.abs(dv) < 0.5 * 10 ** -d ? '' : (dv > 0 ? '+' : '') + fmt(dv, d)}</i></b></div>`; }).join('');
+  $('kpis').innerHTML = KG2.map(([g, rows]) => `<div class="kg"><h3>${g}</h3>` + rows.map(([k, lab, d, s, u, st]) => {
+    const v = r.K[k], dv = v - ref.K[k], cl = st ? st(v) : '';
+    return `<div class="kr ${cl}"><span title="${lab}">${lab}</span><b>${fmt(v, d)}${u ? `<small>${u}</small>` : ''}</b><i class="${dcls(dv, s)}">${Math.abs(dv) < 0.5 * 10 ** -d ? '' : (dv > 0 ? '+' : '') + fmt(dv, d)}</i></div>`; }).join('') + '</div>').join('');
 }
 
 // ---------- flowsheet ----------
@@ -1291,19 +1335,42 @@ const pfro = new ResizeObserver(() => last && furnace(last)); pfro.observe($('pf
 
 // ---------- carbon & reforming gauges ----------
 function gauges(r) {
-  const K = r.K, G2 = [
-    ['K-factor (feed gas)', K.kFactor, 0, 1.0, [0.4, 0.7], 0.74, 3, 'Typical 0.4–0.7; limit 0.74'],
-    ['Stoichiometric ratio (feed gas)', K.sr, 1.0, 2.0, [1.32, 1.45], null, 2, 'Typical about 1.37; lower favours carbon'],
-    ['Bustle gas H₂/CO', K.h2co, 1.2, 2.0, [1.5, 1.6], null, 2, 'Typical 1.5–1.6'],
-    ['Reformed gas CO₂', K.refCO2, 0, 5, [1.5, 3], null, 2, 'vol %'],
-    ['Reformed gas H₂/CO', K.refH2CO, 1.2, 2.0, [1.5, 1.7], null, 2, ''],
-    ['Reformed gas CH₄ slip', K.refCH4, 0, 4, [0.5, 1.5], 2.5, 2, 'vol %'],
-    ['Reforming capacity (sulfur)', K.refCap, 40, 100, [90, 100], null, 0, '% of clean catalyst'],
-    ['Catalyst load vs capacity', K.refLoad, 60, 140, [80, 105], 110, 0, '%'],
-    ['Bustle quality (H₂+CO)/(H₂O+CO₂)', K.quality, 5, 15, [7.5, 11], null, 2, '2018 design about 8.3']];
+  const K = r.K, I = inp;
+  const S = [
+    ['Reducing gas utilisation (manual 19.5–19.6)', [
+      ['Reductant / oxidant ratio, bustle', K.quality, 5, 15, [7.5, 11], null, 2, '(H₂+CO)/(H₂O+CO₂)'],
+      ['Bustle gas H₂/CO', K.h2co, 1.2, 2.0, [1.5, 1.6], null, 2, 'Typical 1.5–1.6'],
+      ['Top gas oxidation degree', K.topOxDeg, 20, 60, [38, 46], null, 1, '% of (H₂+CO+H₂O+CO₂)'],
+      ['Net reductant utilisation', K.utilNet, 10, 50, [24, 34], null, 1, '% of bustle H₂+CO consumed'],
+      ['H₂ utilisation at top', K.etaH2, 20, 60, [35, 45], null, 1, 'H₂O/(H₂+H₂O), %'],
+      ['CO utilisation at top', K.etaCO, 20, 60, [40, 50], null, 1, 'CO₂/(CO+CO₂), %'],
+      ['Reductant to oxygen removed', K.reqRatio, 1, 4, [2.1, 2.8], null, 2, 'mol H₂+CO per mol O removed']]],
+    ['Carbon deposition in the reformer (manual 19.4)', [
+      ['K-factor, feed gas', K.kFactor, 0, 1.0, [0.4, 0.7], 0.74, 3, 'Typical 0.4–0.7; limit 0.74'],
+      ['Stoichiometric ratio, feed gas', K.sr, 1.0, 2.0, [1.32, 1.45], null, 2, 'Typical about 1.37'],
+      ['C₂+ hydrocarbons in feed gas', K.c2pct, 0, 3, [0, I.maxC2], I.maxC2, 2, 'vol %; heavy hydrocarbon risk'],
+      ['Share of feed carbon in C₂+', K.c2Cshare, 0, 30, [0, 12], null, 1, '% of hydrocarbon carbon']]],
+    ['Carburizing potential, bustle gas (manual 19.7)', [
+      ['a_C via CO (2CO = C + CO₂), at bustle T', K.acCO, 0, 12, [0, 0], 1, 2, `${fmt(K.Tb, 0)} °C`],
+      ['a_C via CO + H₂ (= C + H₂O), at bustle T', K.acCOH2, 0, 12, [0, 0], 1, 2, `${fmt(K.Tb, 0)} °C`],
+      ['a_C via CH₄ cracking, at bustle T', K.acCH4, 0, 12, [0, 0], 1, 2, 'Source of product carbon'],
+      ['a_C via CO, at 700 °C', K.acCO700, 0, 12, [0, 0], 1, 2, 'Lower furnace temperatures'],
+      ['a_C via CO + H₂, at 700 °C', K.acCOH2700, 0, 12, [0, 0], 1, 2, ''],
+      ['a_C via CH₄ cracking, at 700 °C', K.acCH4700, 0, 12, [0, 0], 1, 2, '']]],
+    ['Minimum operating values (manual 19.9)', [
+      ['Reformed gas CO₂', K.refCO2, 0, 5, [I.minRefCO2, 5], I.minRefCO2, 2, `vol %; minimum ${fmt(I.minRefCO2, 2)}`],
+      ['Reformed gas H₂/CO', K.refH2CO, 1.0, 2.2, [I.minRefH2CO, 2.2], I.minRefH2CO, 2, `minimum ${fmt(I.minRefH2CO, 2)}`],
+      ['Reformed gas temperature', I.Tref, 850, 1010, [I.minTref, 1000], I.minTref, 0, `°C; minimum ${fmt(I.minTref, 0)}`]]],
+    ['Catalyst activity', [
+      ['CH₄ approach to equilibrium, model', K.approach, 0, 250, [60, 120], null, 0, `K; design ${fmt(K.approachDesign, 0)}`],
+      ['Catalyst activity index, model', K.activity, 30, 130, [85, 115], 70, 0, '% of design (sulfur and load)'],
+      ['Reforming capacity (sulfur)', K.refCap, 40, 100, [90, 100], null, 0, '% of clean catalyst'],
+      ['Catalyst load vs capacity', K.refLoad, 60, 140, [80, 105], 110, 0, '%']].concat(K.measApproach != null ? [
+      ['CH₄ approach, from measured CH₄', K.measApproach, 0, 250, [60, 120], null, 0, `K; measured ${fmt(I.measCH4, 2)} %`],
+      ['Catalyst activity, from measured CH₄', K.measActivity, 30, 130, [85, 115], 70, 0, '% of design']] : [])]];
   const pc = (v, a, b) => Math.max(0, Math.min(100, 100 * (v - a) / (b - a)));
-  $('gauges').innerHTML = G2.map(([n, v, a, b, band, lim, d, note]) => `<div class="gz"><span>${n}<small>${note}</small></span><div class="tr"><div class="bd" style="left:${pc(band[0], a, b)}%;width:${pc(band[1], a, b) - pc(band[0], a, b)}%"></div>${lim != null ? `<div class="lm" style="left:${pc(lim, a, b)}%"></div>` : ''}<div class="mk" style="left:${pc(v, a, b)}%"></div></div><b>${fmt(v, d)}</b></div>`).join('');
-  $('pch').textContent = `K-factor ${fmt(K.kFactor, 3)}, stoichiometric ratio ${fmt(K.sr, 2)}, bustle H₂/CO ${fmt(K.h2co, 2)}`;
+  $('gauges').innerHTML = S.map(([h, rows]) => `<div class="gzh">${h}</div>` + rows.map(([n, v, a, b, band, lim, d, note]) => `<div class="gz"><span>${n}<small>${note}</small></span><div class="tr"><div class="bd" style="left:${pc(band[0], a, b)}%;width:${Math.max(pc(band[1], a, b) - pc(band[0], a, b), 0)}%"></div>${lim != null ? `<div class="lm" style="left:${pc(lim, a, b)}%"></div>` : ''}<div class="mk" style="left:${pc(v, a, b)}%"></div></div><b>${fmt(v, d)}</b></div>`).join('')).join('');
+  $('pch').textContent = `K-factor ${fmt(K.kFactor, 3)}, stoichiometric ratio ${fmt(K.sr, 2)}, net utilisation ${fmt(K.utilNet, 1)} %, catalyst activity ${fmt(K.activity, 0)} %`;
 }
 
 // ---------- alarms ----------
@@ -1328,7 +1395,7 @@ document.querySelectorAll('#tabs nav button').forEach(b => b.addEventListener('c
 $('cpy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv.join('\n')); $('cpym').textContent = 'Copied.'; } catch (e) { $('cpym').textContent = 'Clipboard blocked here; select the table and copy instead.'; } });
 
 // ---------- sweep ----------
-const YS = [['Mprod', 'Product metallization, %', 2], ['Cprod', 'Product carbon, %', 2], ['product', 'Production, t/h', 1], ['ngGcalt', 'NG, Gcal/t LHV', 3], ['Tb', 'Bustle gas, °C', 0], ['Ttop', 'Top gas, °C', 0], ['ngFuel', 'NG to top gas fuel, Nm³/h', 0], ['flare', 'Top gas to flare, Nm³/h', 0], ['refCH4', 'Reformed gas CH₄, %', 2], ['quality', 'Bustle quality', 2], ['Tair', 'Combustion air preheat, °C', 0], ['TflueOut', 'Flue out of heat recovery, °C', 0], ['kWht', 'Power, kWh/t', 1], ['Tpc', 'Cold process water, °C', 1], ['dPmbar', 'Furnace ΔP, mbar', 0], ['drag', 'Gas drag / burden weight, %', 0], ['co2t', 'Direct CO₂, t/t', 3], ['energyGcalt', 'NG + H₂ energy, Gcal/t', 3], ['vPort', 'Bustle port velocity, m/s', 1], ['refCap', 'Reforming capacity, %', 0], ['kFactor', 'K-factor', 3], ['sr', 'Stoichiometric ratio', 3], ['h2co', 'Bustle H₂/CO', 2]];
+const YS = [['Mprod', 'Product metallization, %', 2], ['Cprod', 'Product carbon, %', 2], ['product', 'Production, t/h', 1], ['ngGcalt', 'NG, Gcal/t LHV', 3], ['Tb', 'Bustle gas, °C', 0], ['Ttop', 'Top gas, °C', 0], ['ngFuel', 'NG to top gas fuel, Nm³/h', 0], ['flare', 'Top gas to flare, Nm³/h', 0], ['refCH4', 'Reformed gas CH₄, %', 2], ['quality', 'Bustle quality', 2], ['Tair', 'Combustion air preheat, °C', 0], ['TflueOut', 'Flue out of heat recovery, °C', 0], ['kWht', 'Power, kWh/t', 1], ['Tpc', 'Cold process water, °C', 1], ['dPmbar', 'Furnace ΔP, mbar', 0], ['drag', 'Gas drag / burden weight, %', 0], ['co2t', 'Direct CO₂, t/t', 3], ['energyGcalt', 'NG + H₂ energy, Gcal/t', 3], ['vPort', 'Bustle port velocity, m/s', 1], ['refCap', 'Reforming capacity, %', 0], ['kFactor', 'K-factor', 3], ['sr', 'Stoichiometric ratio', 3], ['h2co', 'Bustle H₂/CO', 2], ['utilNet', 'Net reductant utilisation, %', 1], ['topOxDeg', 'Top gas oxidation degree, %', 1], ['acCH4', 'Carbon activity, CH₄ at bustle', 2], ['acCO700', 'Carbon activity, CO at 700 °C', 2], ['c2pct', 'C₂+ in feed gas, %', 2]];
 $('swx').innerHTML = Object.values(META).map(m => `<option value="${m[0]}">${m[1]} (${m[2]})</option>`).join('');
 $('swy').innerHTML = YS.map(y => `<option value="${y[0]}">${y[1]}</option>`).join('');
 $('swx').value = 'o2'; $('swy').value = 'Mprod';
@@ -1395,6 +1462,7 @@ const NOTES = [
   'Heat recovery: five counterflow exchangers in flue order with UA fitted to the design temperatures and scaled with flow to the power 0.4 on each side. Combustion air, feed gas and NG preheats feed back into the reformer and bustle balances.',
   'Furnace pressure drop: Ergun equation on the reduction zone (12.156 m high, Ø6.73 m), integrated in 40 slices with local gas density, viscosity (Sutherland and Herning–Zipperer) and superficial velocity from the balance. Pellet size uses the Sauter mean of the sieve analyses (oxide 12.6 mm at the top, product 10.5 mm at the bustle), with voidage 0.38 and sphericity 0.90. One correction factor is fitted so the design case gives 1.145 bar; voidage, size and gas properties then drive the trends. The bustle port loss is K·½ρv² over the 180 ports. Bustle pressure feeds the compressor discharge pressure and power, and the reformer pressure, which shifts reforming equilibrium.',
   'Hydrogen injection: H₂ enters the feed gas mixer (then the preheaters and reformer, where extra H₂ pushes the reforming equilibrium back) and/or the bustle gas mixer with enrichment NG and O₂. Each stream’s temperature enters the energy balances. Direct CO₂ counts carbon leaving through the ejector stack and any flared top gas.',
+  'Process indicators: net reductant utilisation = 1 − (H₂+CO) in top gas ÷ (H₂+CO) in bustle gas (includes in-furnace reforming, so it reads lower than reduction-only utilisation); top gas oxidation degree = (H₂O+CO₂)/(H₂+CO+H₂O+CO₂). Carbon activity a_C uses standard equilibrium constants for 2CO = C + CO₂, CO + H₂ = C + H₂O and CH₄ = C + 2H₂ at bustle pressure; above 1 the gas tends to deposit carbon. Catalyst activity index = design CH₄ approach ÷ current approach; with a measured reformed gas CH₄ it is back-calculated from that analysis. Minimum operating value defaults are placeholders until set from manual 19.9.',
   'Carbon indicators: K-factor = y(CO)·y(H₂)/y(H₂O) of the feed gas at one atmosphere (equilibrium constant of C + H₂O = CO + H₂); stoichiometric ratio = (CO₂ + H₂O)/C in hydrocarbons of the feed gas. Alarm at K above 0.74 and ratio below 1.25; warning at K above 0.70, ratio below 1.32 and bustle H₂/CO below 1.45. The ratio thresholds are my engineering choice around the typical 1.37; adjust them to your operating limits.',
   'NG superheat: raw NG from the NG preheater (with enrichment NG) joins the process gas at the compressor suction to hold suction temperature (2018 design 5,400 Nm³/h at 325 °C, suction 73 °C). It adds hydrocarbons to the feed gas and so lowers the stoichiometric ratio.',
   'Sulfur: total sulfur in feed gas sets the relative reforming capacity from the catalyst table (1–5 ppmv 1.0, 20 ppmv 0.9, 30 ppmv 0.7, 40 ppmv 0.6, interpolated). The methane approach to equilibrium widens with load divided by capacity to the power 1.2, so sulfur and higher feed gas flow both raise CH₄ slip. This mapping from capacity to approach is an engineering approximation; plant slip data at known sulfur levels would calibrate it.',
