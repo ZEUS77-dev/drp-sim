@@ -37,14 +37,20 @@ button:hover,select:hover{border-color:var(--steel)}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 20px;border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--bg);z-index:5}
 header h1{font-size:18px;letter-spacing:-.01em}
 header h1 span{font-weight:400;color:var(--mute);margin-left:10px;font-size:14px}
-header .acts{display:flex;flex-wrap:wrap;gap:6px}
+header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#cform{display:inline-flex;gap:6px}#cform[hidden]{display:none}
+#cname{min-height:36px;padding:4px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);font-size:15px;width:180px}
 #stat{font-size:13px;color:var(--mute)}
 </style>
 <div id="app">
 <header>
   <h1>JSS DRP Sim<span id="stat">Solving…</span></h1>
   <div class="acts">
-    <select id="scen" aria-label="Scenario"><option value="">Scenarios</option></select>
+    <select id="scen" aria-label="Cases"></select>
+    <button id="cdel" type="button" hidden>Delete case</button>
+    <button id="csave" type="button">Save case</button>
+    <span id="cform" hidden><input id="cname" type="text" placeholder="Case name" maxlength="60" aria-label="Case name"><button id="cok" type="button">Save</button><button id="cno" type="button">Cancel</button></span>
+    <input id="cfile" type="file" accept=".json,application/json" hidden>
     <button id="tog" type="button" aria-controls="pane" aria-expanded="true">Hide inputs</button>
     <button id="undo" type="button">Undo</button>
     <button id="reset" type="button">Reset</button>
@@ -1112,20 +1118,61 @@ $('q').addEventListener('input', () => { const q = $('q').value.trim().toLowerCa
   document.querySelectorAll('#ctl details').forEach(d => { const any = [...d.querySelectorAll('.f')].some(f => !f.classList.contains('hide')); d.style.display = any ? '' : 'none'; if (q && any) d.open = true; }); });
 
 // ---------- scenarios ----------
-const SC = [
-  ['Design case (2018 Rev A)', {}],
-  ['Production +10 %', { oxide: 339.5, procGas: 210200, feedNG: 34000, o2: 3500, tzNG: 5900, enrichNG: 14200 }],
-  ['Turndown to 80 %', { oxide: 246.9, procGas: 165000, feedNG: 25800, enrichNG: 10900, tzNG: 4300, o2: 2200, superNG: 4300 }],
-  ['Maximum O₂ injection', { o2: 4950 }],
-  ['Dry feed gas (scrubber 56 °C)', { Tps: 56 }],
-  ['No NG superheat', { superNG: 0 }],
-  ['High carbon product', { tzNG: 6000, enrichNG: 14200 }],
-  ['Hot summer day', { Tsw: 37, Tamb: 46 }],
-  ['Feed NG −10 %', { feedNG: 28980 }],
-  ['Lower grade oxide (4 % gangue)', { gangue: 4.0 }]
-];
-$('scen').innerHTML += SC.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
-$('scen').addEventListener('change', e => { const s = SC[+e.target.value]; if (!s) return; hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF, s[1]); syncCtl(); run(); e.target.value = ''; });
+// ---------- cases: design case plus cases saved in this browser ----------
+const CKEY = 'jssDrpCases';
+let cases = {}, curCase = '';
+try { cases = JSON.parse(localStorage.getItem(CKEY) || '{}') || {}; } catch (e) { cases = {}; }
+function storeCases() { try { localStorage.setItem(CKEY, JSON.stringify(cases)); return true; } catch (e) { return false; } }
+function caseMenu() {
+  const names = Object.keys(cases).sort((a, b) => a.localeCompare(b));
+  $('scen').innerHTML = `<option value="">Cases</option><option value="d:">Design case (2018 Rev A)</option>` +
+    (names.length ? `<optgroup label="Saved cases">${names.map(n => `<option value="s:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '') +
+    `<optgroup label="File"><option value="x:">Export saved cases…</option><option value="i:">Import cases…</option></optgroup>`;
+  $('cdel').hidden = !(curCase && cases[curCase]);
+}
+function loadCase(name, vals) { hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF, vals); curCase = name; syncCtl(); run(); caseMenu(); }
+$('scen').addEventListener('change', e => {
+  const v = e.target.value; e.target.value = ''; if (!v) return;
+  const kind = v.slice(0, 2), name = v.slice(2);
+  if (kind === 'd:') loadCase('', {});
+  else if (kind === 's:' && cases[name]) loadCase(name, cases[name].inp);
+  else if (kind === 'x:') exportCases();
+  else if (kind === 'i:') $('cfile').click();
+});
+$('cfile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const d = JSON.parse(await f.text()); const c = d.cases || d; let n = 0;
+    for (const k in c) if (c[k] && typeof c[k].inp === 'object') { cases[k] = c[k]; n++; }
+    storeCases(); caseMenu(); $('stat').textContent = `imported ${n} case${n === 1 ? '' : 's'}`;
+  } catch (err) { $('stat').textContent = 'could not read that file'; }
+});
+const openForm = show => { $('cform').hidden = !show; $('csave').hidden = show; if (show) { $('cname').value = curCase || ''; $('cname').focus(); $('cname').select(); } };
+$('csave').addEventListener('click', () => openForm(true));
+$('cno').addEventListener('click', () => openForm(false));
+function saveCase() {
+  const n = $('cname').value.trim().replace(/\s+/g, ' '); if (!n) { $('cname').focus(); return; }
+  cases[n] = { inp: Object.assign({}, inp), saved: new Date().toISOString() }; curCase = n;
+  const ok = storeCases(); openForm(false); caseMenu();
+  $('stat').textContent = ok ? `saved “${n}”` : `“${n}” kept for this session only (browser storage unavailable)`;
+}
+$('cok').addEventListener('click', saveCase);
+$('cname').addEventListener('keydown', e => { if (e.key === 'Enter') saveCase(); if (e.key === 'Escape') openForm(false); });
+$('cdel').addEventListener('click', () => {
+  if (!curCase || !cases[curCase]) return;
+  if ($('cdel').dataset.armed !== curCase) { $('cdel').dataset.armed = curCase; $('cdel').textContent = `Delete “${curCase}”?`; setTimeout(() => { delete $('cdel').dataset.armed; $('cdel').textContent = 'Delete case'; }, 3000); return; }
+  delete cases[curCase]; storeCases(); $('stat').textContent = `deleted “${curCase}”`; curCase = ''; delete $('cdel').dataset.armed; $('cdel').textContent = 'Delete case'; // export: the artifact viewer saves through its downloads capability; elsewhere (GitHub Pages) a normal download link
+let dlCap = null, inViewer = !!(window.claude && window.claude.use);
+if (inViewer) window.claude.use('downloads').then(d => { dlCap = d; }).catch(() => {});
+async function exportCases() {
+  const n = Object.keys(cases).length; if (!n) { $('stat').textContent = 'no saved cases to export'; return; }
+  const data = JSON.stringify({ app: 'JSS DRP Sim', exported: new Date().toISOString(), cases }, null, 1), filename = 'jss-drp-cases.json';
+  if (dlCap) { try { await dlCap.save({ filename, data }); $('stat').textContent = `exported ${n} case${n === 1 ? '' : 's'}`; } catch (e) { $('stat').textContent = 'export cancelled or not allowed'; } return; }
+  if (inViewer) { $('stat').textContent = 'export is not available in this view'; return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+}
+caseMenu();
+});
+caseMenu();
 const wide = () => matchMedia('(min-width:1001px)').matches;
 function setPane(show) { $('app').classList.toggle('nopane', !show); $('tog').textContent = show ? 'Hide inputs' : 'Show inputs'; $('tog').setAttribute('aria-expanded', show); try { localStorage.setItem('jssPane', show ? '1' : '0'); } catch (e) {} }
 function syncTog() { if (wide()) setPane(!$('app').classList.contains('nopane')); else { $('tog').textContent = 'Inputs'; } }
@@ -1133,7 +1180,7 @@ try { if (localStorage.getItem('jssPane') === '0') setPane(false); } catch (e) {
 syncTog(); matchMedia('(min-width:1001px)').addEventListener('change', syncTog);
 $('tog').addEventListener('click', () => { if (wide()) setPane($('app').classList.contains('nopane')); else $('pane').classList.toggle('open'); }); $('cls').addEventListener('click', () => $('pane').classList.remove('open'));
 addEventListener('keydown', e => { if (e.key === 'Escape') $('pane').classList.remove('open'); });
-const resetAll = () => { hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF); syncCtl(); run(); };
+const resetAll = () => { hist.push(Object.assign({}, inp)); inp = Object.assign({}, DEF); curCase = ''; syncCtl(); run(); caseMenu(); };
 $('reset').addEventListener('click', resetAll); $('clr').addEventListener('click', resetAll);
 $('undo').addEventListener('click', () => { if (!hist.length) return; inp = hist.pop(); syncCtl(); run(); });
 let ref = E.simulate(DEF), refName = 'design';
