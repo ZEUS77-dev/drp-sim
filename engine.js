@@ -93,11 +93,12 @@
       const M = mwMix(y), mu = muMix(y, T), rho = P * M / (8314.46 * TK), u = nf * 8314.46 * TK / P / A;
       const d = (I.dOx + (I.dProd - I.dOx) * x) / 1000 * I.phi, eps = I.epsOx + (I.epsProd - I.epsOx) * x;
       const fv = 150 * mu * u * (1 - eps) ** 2 / (eps ** 3 * d * d), fi = 1.75 * rho * u * u * (1 - eps) / (eps ** 3 * d);
-      const grad = cal.fErg * (fv + fi); // Pa/m
+      const fE = cal.fErg * (I.ergF ?? 1); // design fit x plant burden factor
+      const grad = fE * (fv + fi); // Pa/m
       const wt = (I.bdOx + (I.bdProd - I.bdOx) * x) * 1000 * 9.81; // burden weight, Pa/m
       const r = grad / wt; if (r > maxR) { maxR = r; xMax = x; }
       prof.push({ z: I.rzH * (1 - x), x, T, P: P / 1e5 - PATM, u, rho, mu, d: d * 1000 / I.phi, eps, grad, ratio: r });
-      if (i < N) { P += grad * dz; dpVisc += cal.fErg * fv * dz; dpIner += cal.fErg * fi * dz; }
+      if (i < N) { P += grad * dz; dpVisc += fE * fv * dz; dpIner += fE * fi * dz; }
     }
     return { dP: P / 1e5 - PATM - Ptop, Pb: P / 1e5 - PATM, prof, maxR, zMax: I.rzH * (1 - xMax), uBot: prof[N].u, uTop: prof[0].u, viscFrac: dpVisc / (dpVisc + dpIner), A };
   }
@@ -157,7 +158,7 @@
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
-    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PboOn: 0, PboSet: 1.645, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PboOn: 0, PboSet: 1.645, ergF: 1, PtopMeas: 0, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hrAuto: 1, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,

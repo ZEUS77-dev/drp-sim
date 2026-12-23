@@ -432,11 +432,12 @@ code{font-size:13px}
       const M = mwMix(y), mu = muMix(y, T), rho = P * M / (8314.46 * TK), u = nf * 8314.46 * TK / P / A;
       const d = (I.dOx + (I.dProd - I.dOx) * x) / 1000 * I.phi, eps = I.epsOx + (I.epsProd - I.epsOx) * x;
       const fv = 150 * mu * u * (1 - eps) ** 2 / (eps ** 3 * d * d), fi = 1.75 * rho * u * u * (1 - eps) / (eps ** 3 * d);
-      const grad = cal.fErg * (fv + fi); // Pa/m
+      const fE = cal.fErg * (I.ergF ?? 1); // design fit x plant burden factor
+      const grad = fE * (fv + fi); // Pa/m
       const wt = (I.bdOx + (I.bdProd - I.bdOx) * x) * 1000 * 9.81; // burden weight, Pa/m
       const r = grad / wt; if (r > maxR) { maxR = r; xMax = x; }
       prof.push({ z: I.rzH * (1 - x), x, T, P: P / 1e5 - PATM, u, rho, mu, d: d * 1000 / I.phi, eps, grad, ratio: r });
-      if (i < N) { P += grad * dz; dpVisc += cal.fErg * fv * dz; dpIner += cal.fErg * fi * dz; }
+      if (i < N) { P += grad * dz; dpVisc += fE * fv * dz; dpIner += fE * fi * dz; }
     }
     return { dP: P / 1e5 - PATM - Ptop, Pb: P / 1e5 - PATM, prof, maxR, zMax: I.rzH * (1 - xMax), uBot: prof[N].u, uTop: prof[0].u, viscFrac: dpVisc / (dpVisc + dpIner), A };
   }
@@ -496,7 +497,7 @@ code{font-size:13px}
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
-    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PboOn: 0, PboSet: 1.645, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PboOn: 0, PboSet: 1.645, ergF: 1, PtopMeas: 0, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hrAuto: 1, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -1082,7 +1083,9 @@ const G = [
     ['botSeal', 'Bottom seal gas rising into furnace (N₂)', 'Nm³/h', 0, 5000, 10, 'Bottom seal leg RF-D85; pure N₂; 0 = all leaves with the product'],
     ['Ptop', 'Furnace top pressure', 'barg', 0.2, 0.674, 0.001, 'Line 1'],
     ['PboOn', 'Calculate top pressure from bustle inlet pressure', 'bool', 0, 1, 1, 'On: top pressure = bustle inlet pressure − bustle port loss − furnace bed ΔP (Ergun)'],
-    ['PboSet', 'Bustle gas inlet pressure', 'barg', 0.8, 2.6, 0.001, 'PI-A45, bustle gas into the furnace ports (design 1.645, plant 23-Dec 1.762)']]],
+    ['PboSet', 'Bustle gas inlet pressure', 'barg', 0.8, 2.6, 0.001, 'PI-A45, bustle gas into the furnace ports'],
+    ['PtopMeas', 'Measured top pressure (fits bed ΔP factor)', 'barg', 0, 1, 0.001, '0 = off. With the bustle inlet pressure set, the furnace bed ΔP factor is solved so the calculated top pressure equals this'],
+    ['ergF', 'Furnace bed ΔP factor', '–', 0.2, 3, 0.0001, 'Multiplies the Ergun bed ΔP of the 2018 fit. Below 1 = more open burden than design; above 1 = fines, degradation']]],
   ['Process gas loop', [
     ['procGas', 'Process gas from scrubber', 'Nm³/h', 150000, 245000, 100, 'Line 2, to compressor (wet basis). Upgraded compressors: normal suction 232,876, maximum 244,639 Nm³/h wet'],
     ['compEta', 'Compressor polytropic efficiency', '%', 55, 85, 0.1, 'Data sheet RC-K27849 Rev B: 72.1 % normal, 73.9 % case A, 66.7 % case D'],
@@ -1216,7 +1219,8 @@ function syncCtl() {
   for (const id in META) { const el = $('n_' + id); if (el.type === 'checkbox') el.checked = !!inp[id]; else if (document.activeElement !== el) el.value = (+inp[id]).toFixed(DD(id)); $('w_' + id).classList.toggle('chg', chg(id)); $('w_' + id).classList.remove('bad'); }
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
-  { const po = !!inp.PboOn; $('n_Ptop').disabled = po; $('n_PboSet').disabled = !po;
+  { const po = !!inp.PboOn; $('n_Ptop').disabled = po; $('n_PboSet').disabled = !po; $('n_PtopMeas').disabled = !po; $('n_ergF').disabled = po && inp.PtopMeas > 0;
+    $('d_ergF').textContent = po && inp.PtopMeas > 0 ? `fitted to measured top pressure` : `design 1`;
     if (last) { $('d_Ptop').textContent = po ? `calculated ${fmt(last.K.Ptop, 3)} barg (furnace ΔP ${fmt(last.K.dPmbar, 0)} mbar)` : `design ${fmt(DEF.Ptop, 3)}`;
       $('d_PboSet').textContent = po ? `set · port loss ${fmt((last.K.Pbo - last.raw.Pbustle) * 1000, 0)} mbar` : `off · now calculated ${fmt(last.K.Pbo, 3)} barg`; } }
   { const ao = !!inp.airOn; $('n_flueO2').disabled = ao; $('n_airSet').disabled = !ao;
@@ -1269,7 +1273,7 @@ $('q').addEventListener('input', () => { const q = $('q').value.trim().toLowerCa
 // ---------- cases: design case plus cases saved in this browser ----------
 const CKEY = 'jssDrpCases';
 // plant cases that ship with the app (read-only): Oper 1 with heat recovery balanced to the 23-Dec-2026 DCS readings
-const BUILTIN = { 'Plant 23-Dec-2026 · Oper 1, balanced': {"prodT":0,"scaleGas":0,"oxide":321.63,"feoOx":0.28,"gangue":5.7,"loi":1.42,"moist":0,"coat":1.5,"oxLoss":1.463,"tzNG":4160,"czNG":0,"upperSeal":1200,"botSeal":0,"procGas":202624,"recycle":15570,"superNG":888,"ngFuelOn":1,"ngFuelSet":0,"compEta":72.1,"motorEta":97,"PdOn":1,"PdSet":2.35,"dsFrac":87,"dsN":2,"dsFoul":1,"dsD":5.749,"dsHz":2.076,"dsDz":4.7,"dsLD":2,"dsEps":0.4,"Tps":60.67,"Ptop":0.408,"PscrOn":1,"PscrSet":0.36,"TpcOn":0,"TpcSet":35,"feedNG":37472,"Tref":920,"enrichNG":17404,"o2":4352,"reheat":2030,"reheatT":920,"flueO2":2.45,"airOn":1,"airSet":265986,"refApp":49.605,"auxNG":730,"auxAir":26796,"Tamb":36,"hrSP":1124,"hotAirSP":0,"airBypass":34,"refWgs":0.5,"bustleLossAdj":-3.6673,"poxPct":22.6919,"uaF1":0.968,"uaF2":0.9411,"uaF3":0.9411,"uaF4":0.8189,"uaF5":1.0187,"boxLossAdj":-34.0743,"dTboxAdj":118.1201,"ejAir":488300,"sealFlue":2800,"Tsw":33,"swPW":8748,"swMCW":910,"Tmk":25,"tzT":14.5,"sulfur":4.2,"dilAir":0,"minRefCO2":1.5,"minRefH2CO":1.4,"minTref":900,"maxC2":1.2,"measCH4":1,"rCO2":0.46,"rCH4":91.67,"rN2":5.5,"rC2":1.61,"rC3":0.51,"rC4":0.14,"rC5":0.04,"rC6":0.01,"pCO2":0.4,"pCH4":92.12,"pN2":5.54,"pC2":1.46,"pC3":0.38,"pC4":0.08,"pC5":0.01,"pC6":0,"hCO2":0.46,"hCH4":91.36,"hN2":5.43,"hC2":1.7,"hC3":0.63,"hC4":0.29,"hC5":0.12,"hC6":0.06,"h2Feed":0,"h2FeedT":25,"h2Bustle":0,"h2BustleT":25,"rzH":12.156,"rzD":6.73,"epsOx":0.38,"epsProd":0.38,"phi":0.9,"dOx":12.62,"dProd":10.5,"bdOx":2.35,"bdProd":1.74,"nPortA":90,"dPortA":98,"nPortB":90,"dPortB":127} };
+const BUILTIN = { 'Plant 23-Dec-2026 · Oper 1, balanced': {"prodT":0,"scaleGas":0,"oxide":321.63,"feoOx":0.28,"gangue":5.7,"loi":1.42,"moist":0,"coat":1.5,"oxLoss":1.463,"tzNG":4160,"czNG":0,"upperSeal":1200,"botSeal":0,"procGas":202624,"recycle":15570,"superNG":888,"ngFuelOn":1,"ngFuelSet":0,"compEta":72.1,"motorEta":97,"PdOn":1,"PdSet":2.35,"dsFrac":87,"dsN":2,"dsFoul":1,"dsD":5.749,"dsHz":2.076,"dsDz":4.7,"dsLD":2,"dsEps":0.4,"Tps":60.67,"Ptop":0.408,"PscrOn":1,"PscrSet":0.36,"TpcOn":0,"TpcSet":35,"feedNG":37472,"Tref":920,"enrichNG":17404,"o2":4352,"reheat":2030,"reheatT":920,"flueO2":2.45,"airOn":1,"airSet":265986,"refApp":49.605,"auxNG":730,"auxAir":26796,"Tamb":36,"hrSP":1124,"hotAirSP":0,"airBypass":34,"refWgs":0.5,"bustleLossAdj":-3.6673,"poxPct":22.6919,"uaF1":0.968,"uaF2":0.9411,"uaF3":0.9411,"uaF4":0.8189,"uaF5":1.0187,"boxLossAdj":-34.0743,"dTboxAdj":118.1201,"ejAir":488300,"sealFlue":2800,"Tsw":33,"swPW":8748,"swMCW":910,"Tmk":25,"tzT":14.5,"sulfur":4.2,"dilAir":0,"minRefCO2":1.5,"minRefH2CO":1.4,"minTref":900,"maxC2":1.2,"measCH4":1,"rCO2":0.46,"rCH4":91.67,"rN2":5.5,"rC2":1.61,"rC3":0.51,"rC4":0.14,"rC5":0.04,"rC6":0.01,"pCO2":0.4,"pCH4":92.12,"pN2":5.54,"pC2":1.46,"pC3":0.38,"pC4":0.08,"pC5":0.01,"pC6":0,"hCO2":0.46,"hCH4":91.36,"hN2":5.43,"hC2":1.7,"hC3":0.63,"hC4":0.29,"hC5":0.12,"hC6":0.06,"h2Feed":0,"h2FeedT":25,"h2Bustle":0,"h2BustleT":25,"rzH":12.156,"rzD":6.73,"epsOx":0.38,"epsProd":0.38,"phi":0.9,"dOx":12.62,"dProd":10.5,"bdOx":2.35,"bdProd":1.74,"nPortA":90,"dPortA":98,"nPortB":90,"dPortB":127,"PboOn":1,"PboSet":1.717,"PtopMeas":0.5,"ergF":0.9459} };
 let cases = {}, curCase = '';
 try { cases = JSON.parse(localStorage.getItem(CKEY) || '{}') || {}; } catch (e) { cases = {}; }
 function storeCases() { try { localStorage.setItem(CKEY, JSON.stringify(cases)); return true; } catch (e) { return false; } }
@@ -1337,8 +1341,8 @@ function showCopyBox(data, primary) {
 // ---------- inputs open from the flowsheet: click equipment or a stream label ----------
 const HOT = {
   charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
-  furnace: ['Reduction furnace RF-A01', ['Ptop', 'PboOn', 'PboSet', 'upperSeal', 'prodT', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
-  dp: ['Furnace burden & ΔP', ['PboOn', 'PboSet', 'Ptop', 'epsOx', 'epsProd', 'dOx', 'dProd', 'phi', 'bdOx', 'bdProd', 'rzH', 'rzD', 'dPortA', 'dPortB']],
+  furnace: ['Reduction furnace RF-A01', ['Ptop', 'PboOn', 'PboSet', 'PtopMeas', 'ergF', 'upperSeal', 'prodT', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
+  dp: ['Furnace burden & ΔP', ['PboOn', 'PboSet', 'PtopMeas', 'ergF', 'Ptop', 'epsOx', 'epsProd', 'dOx', 'dProd', 'phi', 'bdOx', 'bdProd', 'rzH', 'rzD', 'dPortA', 'dPortB']],
   bustle: ['Bustle gas & ports', ['PboOn', 'PboSet', 'enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'dPortA', 'dPortB'], [94, 250, 102, 34]],
   tz: ['Transition zone', ['tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
   cone: ['Lower cone & discharge', ['prodT', 'scaleGas', 'czNG', 'botSeal'], [90, 346, 110, 216]],
@@ -1742,8 +1746,8 @@ function alarms(r) {
 const SCALED = ['procGas', 'feedNG', 'superNG', 'enrichNG', 'o2', 'tzNG', 'czNG', 'reheat', 'h2Feed', 'h2Bustle'];
 const TREF_LO = 750, TREF_HI = 1050;
 function effective() {
-  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0;
-  if (!fuelOn && !prodOn) return { eff: inp, note: '' };
+  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0, dpFit = !!inp.PboOn && inp.PtopMeas > 0;
+  if (!fuelOn && !prodOn && !dpFit) return { eff: inp, note: '' };
   const eff = Object.assign({}, inp), f = prodOn ? inp.prodT / DDISCH : 1, notes = [];
   if (prodOn && inp.scaleGas) for (const k of SCALED) if (k in eff) eff[k] = inp[k] * f;
   const secant = (key, get, tgt, x0, step, mn, mx, tol) => {
@@ -1759,12 +1763,16 @@ function effective() {
     eff[key] = x1; return Math.abs(f1) <= tol * 10;
   };
   let okF = true, okP = true;
-  for (let pass = 0; pass < (fuelOn && prodOn ? 2 : 1); pass++) {
+  let okD = true;
+  for (let pass = 0; pass < ((fuelOn ? 1 : 0) + (prodOn ? 1 : 0) + (dpFit ? 1 : 0) > 1 ? 2 : 1); pass++) {
+    // measured top pressure with bustle inlet pressure set: solve the furnace bed dP factor
+    if (dpFit) okD = secant('ergF', r => r.K.Ptop, inp.PtopMeas, eff.ergF || 1, 0.02, 0.2, 3, 0.0005);
     // NG fuel set: the reformed gas temperature is what the burners can reach with it
     // with NG fuel fixed the reformed gas temperature may leave its normal 900-1000 °C band (flagged below)
     if (fuelOn) okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, TREF_LO, TREF_HI, 2);
     if (prodOn) { const [, , , mn, mx] = META.oxide; okP = secant('oxide', r => r.K.disch, inp.prodT, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1), 2, mn, mx, 0.005); }
   }
+  if (dpFit) { inp.ergF = +eff.ergF.toFixed(4); notes.push(okD ? `bed ΔP factor ${fmt(eff.ergF, 3)} for top ${fmt(inp.PtopMeas, 3)} barg` : `top ${fmt(inp.PtopMeas, 3)} barg not reachable with bed ΔP factor 0.2–3`); }
   if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h${eff.Tref < META.Tref[3] || eff.Tref > META.Tref[4] ? ` (outside the normal ${META.Tref[3]}–${META.Tref[4]} °C)` : ''}` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable even at reformed gas ${TREF_LO}–${TREF_HI} °C`); }
   if (prodOn) { inp.oxide = +eff.oxide.toFixed(2); notes.push(okP ? `oxide feed ${fmt(eff.oxide, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${META.oxide[3]}–${META.oxide[4]} t/h`); }
   return { eff, note: notes.join(' · ') };
