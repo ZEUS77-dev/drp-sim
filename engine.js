@@ -159,7 +159,7 @@
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -331,14 +331,14 @@
 
       // ---- reformer ----
       const load = feedFlowRatio / refCap, dT1eff = (I.refApp > 0 ? I.refApp : cal.dT1) * Math.pow(load, 1.2); // CH4 approach: plant-calibrated input or design fit
-      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, Object.assign({}, cal, { dT1: dT1eff }));
+      const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, Object.assign({}, cal, { dT1: dT1eff, dT2: I.refWgs > 0 ? I.refWgs : cal.dT2 }));
       const refFlowRatio = tot(ref.out.n) * NM3 / REF.ref;
 
       // ---- bustle: enrichment NG + O2 injection ----
       const fRH = Math.min(0.3, Math.max(0, (I.reheat || 0) / (tot(ref.out.n) * NM3))), refB = scale(ref.out.n, 1 - fRH), nRH = scale(ref.out.n, fRH);
       const mixIn = add(refB, nEN, nO2, nH2B);
-      const bn = burnFrac(mixIn, nO2.O2 || 0, cal.fPox || 0);
-      const Hb = Hstream(refB, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 25) + Hstream(nH2B, I.h2BustleT) - cal.bustleLoss;
+      const bn = burnFrac(mixIn, nO2.O2 || 0, I.poxPct != null ? I.poxPct / 100 : (cal.fPox || 0));
+      const Hb = Hstream(refB, I.Tref) + Hstream(nEN, TngPre) + Hstream(nO2, 25) + Hstream(nH2B, I.h2BustleT) - cal.bustleLoss - (I.bustleLossAdj || 0) * 4.1868e6; // + plant-balance adjustment, Gcal/h
       const Tb = TfromH(bn, Hb, 930);
       const Gb = tot(bn); Gb_ratio = Gb * NM3 / REF.bustle;
 
