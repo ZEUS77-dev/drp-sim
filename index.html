@@ -79,6 +79,10 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #lbl .hl{cursor:pointer;outline:none}#lbl .hl:hover text,#lbl .hl:focus-visible text,#lbl .hl.on text{fill:var(--gas);text-decoration:underline}
 #pop{position:absolute;z-index:30;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 #pop[hidden]{display:none}
+#cbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}#cbox[hidden]{display:none}
+#cbox .cbi{width:min(720px,94vw);background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;flex-direction:column}
+#cbox .ph{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--rule)}#cbox .ph b{flex:1}
+#cbox p{margin:8px 12px 0;font-size:13px;color:var(--mute)}#cbt{margin:8px 12px 12px;height:50vh;font:12px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--rule);border-radius:6px;padding:8px;background:var(--sub);color:var(--ink);resize:vertical}
 .fhint{position:absolute;right:24px;bottom:2px;margin:0;font-size:12px;color:var(--mute);pointer-events:none}
 #pop .ph{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--rule)}
 #pop .ph b{font-size:15px;flex:1}#pop .ph span{font-size:12px;color:#b26b00}
@@ -1283,19 +1287,29 @@ $('cname').addEventListener('keydown', e => { if (e.key === 'Enter') saveCase();
 $('cdel').addEventListener('click', () => {
   if (!curCase || !cases[curCase]) return;
   if ($('cdel').dataset.armed !== curCase) { $('cdel').dataset.armed = curCase; $('cdel').textContent = `Delete “${curCase}”?`; setTimeout(() => { delete $('cdel').dataset.armed; $('cdel').textContent = 'Delete case'; }, 3000); return; }
-  delete cases[curCase]; storeCases(); $('stat').textContent = `deleted “${curCase}”`; curCase = ''; delete $('cdel').dataset.armed; $('cdel').textContent = 'Delete case'; // export: the artifact viewer saves through its downloads capability; elsewhere (GitHub Pages) a normal download link
+  delete cases[curCase]; storeCases(); $('stat').textContent = `deleted “${curCase}”`; curCase = ''; delete $('cdel').dataset.armed; $('cdel').textContent = 'Delete case'; caseMenu();
+});
+caseMenu();
+// export: the artifact viewer saves through its downloads capability; elsewhere (GitHub Pages) a normal download link
 let dlCap = null, inViewer = !!(window.claude && window.claude.use);
 if (inViewer) window.claude.use('downloads').then(d => { dlCap = d; }).catch(() => {});
 async function exportCases() {
   const n = Object.keys(cases).length; if (!n) { $('stat').textContent = 'no saved cases to export'; return; }
   const data = JSON.stringify({ app: 'JSS DRP Sim', exported: new Date().toISOString(), cases }, null, 1), filename = 'jss-drp-cases.json';
-  if (dlCap) { try { await dlCap.save({ filename, data }); $('stat').textContent = `exported ${n} case${n === 1 ? '' : 's'}`; } catch (e) { $('stat').textContent = 'export cancelled or not allowed'; } return; }
-  if (inViewer) { $('stat').textContent = 'export is not available in this view'; return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  if (dlCap) { try { await dlCap.save({ filename, data }); $('stat').textContent = `exported ${n} case${n === 1 ? '' : 's'} to ${filename}`; return; } catch (e) { /* fall through to the copy box */ } }
+  else if (!inViewer) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); $('stat').textContent = `saved ${filename} to your downloads folder`; } catch (e) { /* copy box below */ } }
+  showCopyBox(data, inViewer || !dlCap);
 }
-caseMenu();
-});
-caseMenu();
+function showCopyBox(data, primary) {
+  let box = $('cbox');
+  if (!box) { box = document.createElement('div'); box.id = 'cbox';
+    box.innerHTML = '<div class="cbi"><div class="ph"><b>Saved cases</b><button type="button" id="cbcopy">Copy</button><button type="button" id="cbx" aria-label="Close">×</button></div><p id="cbmsg"></p><textarea id="cbt" readonly spellcheck="false"></textarea></div>';
+    document.body.appendChild(box);
+    $('cbx').addEventListener('click', () => box.hidden = true);
+    $('cbcopy').addEventListener('click', async () => { $('cbt').select(); let ok = false; try { await navigator.clipboard.writeText($('cbt').value); ok = true; } catch (e) { try { ok = document.execCommand('copy'); } catch (e2) {} } $('cbmsg').textContent = ok ? 'Copied. Paste it into the chat or a text file.' : 'Select all the text (Ctrl+A) and copy it (Ctrl+C).'; }); }
+  $('cbt').value = data; $('cbmsg').textContent = primary ? 'The download was blocked here. Copy this text and paste it into the chat, or save it as jss-drp-cases.json.' : 'If no file appeared in your downloads folder, copy this text instead.';
+  box.hidden = false; $('cbt').focus(); $('cbt').select();
+}
 // ---------- inputs open from the flowsheet: click equipment or a stream label ----------
 const HOT = {
   charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
