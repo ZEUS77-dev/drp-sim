@@ -1542,7 +1542,7 @@ function sheet(r) {
   fl.push(lbl(1092, 260, 'end', [`flue out ${fmt(K.TflueOut, 0)} °C`], 'hru'));
   fl.push(lbl(1134, 18, 'middle', [`stack ${fmt(K.Tstack, 0)} °C`], 'stack'));
   fl.push(lbl(1196, 344, 'end', [`ej. air ${fmt(inp.ejAir / 1000, 0)}k`], 'stack'));
-  fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `${fmt(K.dPmbar, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`], 'dp'));
+  fl.push(lbl(4, 150, 'start', ['Furnace ΔP', `bed ${fmt(K.dPmbar, 0)} mbar`, `+ ports ${fmt((K.Pbo - R.Pbustle) * 1000, 0)} mbar`, `drag ${fmt(K.drag, 0)} %`, `${fmt(K.bustleNm3t, 0)} Nm³/t`], 'dp'));
   fl.push(lbl(204, 356, 'start', ['burden', 'feeders'], 'cone'));
   fl.push(lbl(155, 556, 'start', [`Furnace discharge ${fmt(K.disch, 1)} t/h · ${fmt(K.Tprod, 0)} °C`, `Metallization ${fmt(K.Mprod, 2)} % · C ${fmt(K.Cprod, 2)} %`], 'cone'));
   fl.push(lbl(343, 262, 'start', [`${fmt(K.condensate, 1)} m³/h condensed`], 'scrub'));
