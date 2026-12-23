@@ -498,7 +498,7 @@ code{font-size:13px}
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hrAuto: 1, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -791,7 +791,7 @@ code{font-size:13px}
       };
       // dilution air: the set flow, plus whatever TC-C02 (heat recovery inlet limit) or TC-C03 (hot air limit) need
       let dilNm3 = I.dilAir, dilC02 = 0, dilC03 = 0;
-      if (mixDil(dilNm3).T > I.hrSP) { let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; } dilC02 = (d0 + d1) / 2 - dilNm3; }
+      if ((I.hrAuto ?? 1) && mixDil(dilNm3).T > I.hrSP) { /* TC-C02 in auto */ let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; } dilC02 = (d0 + d1) / 2 - dilNm3; }
       if (I.hotAirSP > 0 && chain(dilNm3 + dilC02).e1.Tco > I.hotAirSP) { let d0 = dilNm3 + dilC02, d1 = d0 + 200000; for (let i = 0; i < 40; i++) { const dm = (d0 + d1) / 2; if (chain(dm).e1.Tco > I.hotAirSP) d0 = dm; else d1 = dm; } dilC03 = (d0 + d1) / 2 - dilNm3 - dilC02; }
       const dilAuto = dilC02 + dilC03; dilNm3 += dilAuto;
       const ch = chain(dilNm3), dil = ch.m.dn, Thr = ch.m.T, flueHR = ch.fl;
@@ -991,6 +991,7 @@ code{font-size:13px}
     chk(I.Tref > 1000, 'alarm', 'Reformed gas temperature above design max 1000 °C (line 9).');
     chk(K.Tflue > 1200, 'alarm', `Reformer flue gas ${K.Tflue.toFixed(0)} °C above 1200 °C.`);
     chk(K.Thr > 1175, 'alarm', 'Heat recovery inlet above 1175 °C.');
+    chk(!(I.hrAuto ?? 1) && R.Thr > I.hrSP + 0.5, 'alarm', `Heat recovery inlet ${R.Thr.toFixed(0)} °C above the ${(+I.hrSP).toFixed(0)} °C limit: TC-C02 is in manual and the set dilution air is not enough.`);
     chk(R.dilC02 > 1, 'warn', `TC-C02 is adding ${R.dilC02.toFixed(0)} Nm³/h dilution air on top of the set flow to hold the heat recovery inlet at ${I.hrSP.toFixed(0)} °C.`);
     chk(R.dilC03 > 1, 'warn', `TC-C03 is adding ${R.dilC03.toFixed(0)} Nm³/h dilution air to hold hot combustion air at ${(+I.hotAirSP).toFixed(0)} °C.`);
     chk(K.TflueOut > 530, 'alarm', `Flue gas out of heat recovery ${K.TflueOut.toFixed(0)} °C above max 530 °C.`);
@@ -1162,8 +1163,9 @@ const G = [
     ['dPortA', 'Minor bustle port diameter', 'mm', 70, 130, 1, '90 ports'],
     ['dPortB', 'Major bustle port diameter', 'mm', 90, 170, 1, '90 ports, Ø127 mm']]],
   ['Heat recovery & stack', [
-    ['dilAir', 'Dilution air from CP-B01', 'Nm³/h', 0, 50000, 100, 'Line 25 · mixes with flue gas before heat recovery'],
-    ['hrSP', 'Heat recovery inlet limit', '°C', 1000, 1175, 1, 'TC-C02-1 adds dilution air above the set flow if exceeded'],
+    ['dilAir', 'Dilution air from CP-B01 (set / minimum)', 'Nm³/h', 0, 80000, 100, 'Line 25 · mixes with flue gas before heat recovery. With TC-C02 in auto this is a minimum: TC-C02 adds more if the heat recovery inlet would exceed its limit'],
+    ['hrAuto', 'TC-C02 in auto (dilution air holds HR inlet limit)', 'bool', 0, 1, 1, 'Off: dilution air is exactly the set flow and the heat recovery inlet temperature follows'],
+    ['hrSP', 'Heat recovery inlet limit (TC-C02 setpoint)', '°C', 1000, 1250, 1, 'TC-C02-1 adds dilution air above the set flow if exceeded'],
     ['hotAirSP', 'Hot combustion air limit (TC-C03)', '°C', 0, 800, 1, '0 = off. TC-C03-1/2 add dilution air to the flue gas when hot air to the burners exceeds this'],
     ['uaF1', 'Hot air coil HE-B05 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil heat transfer (UA). 1 = 2018 design; below 1 = fouled'],
     ['uaF2', 'Hot feed gas coil HE-A65 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil UA. 1 = 2018 design'],
@@ -1338,13 +1340,13 @@ const HOT = {
   mx55: ['Feed gas mixer MX-A55', ['feedNG', 'h2Feed', 'h2FeedT', 'sulfur', 'maxC2'], [581, 61, 38, 38]],
   h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
   h2b: ['H₂ injection to bustle gas', ['h2Bustle', 'h2BustleT']],
-  hru: ['Heat recovery', ['uaF1', 'uaF2', 'uaF3', 'uaF4', 'uaF5', 'airBypass', 'hotAirSP', 'hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
+  hru: ['Heat recovery', ['dilAir', 'hrAuto', 'hrSP', 'hotAirSP', 'airBypass', 'uaF1', 'uaF2', 'uaF3', 'uaF4', 'uaF5', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
   ref: ['Reformer RF-A40', ['Tref', 'refApp', 'refWgs', 'boxLossAdj', 'dTboxAdj', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'airOn', 'airSet', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
   refgas: ['Reformed gas', ['Tref', 'reheat', 'reheatT', 'minRefCO2', 'minRefH2CO', 'measCH4']],
   mx44: ['Bustle gas mixer MX-A44', ['enrichNG', 'o2', 'poxPct', 'bustleLossAdj', 'h2Bustle', 'h2BustleT', 'reheat', 'reheatT'], [406, 381, 38, 38]],
   fuel: ['Top gas fuel & NG trim', ['ngFuelOn', 'ngFuelSet', 'auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
   ngraw: ['Raw NG: enrichment & superheat', ['enrichNG', 'superNG', 'sulfur', 'rCH4','rC2','rC3','rC4','rC5','rC6','rCO2','rN2']],
-  blower: ['Main air blower CP-B01', ['airOn', 'airSet', 'airBypass', 'hotAirSP', 'Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
+  blower: ['Main air blower CP-B01', ['airOn', 'airSet', 'dilAir', 'hrAuto', 'hrSP', 'airBypass', 'hotAirSP', 'Tamb', 'flueO2', 'auxAir'], [972, 522, 36, 36]],
   stack: ['Ejector stack ST-C10', ['ejAir', 'sealFlue', 'dilAir'], [1108, 34, 52, 270]],
 };
 const HX = r => { const x = FX(r[0]); return [x, r[1], FX(r[0] + r[2]) - x, r[3]]; };
@@ -1520,7 +1522,7 @@ function sheet(r) {
   fl.push(lbl(510, 578, 'start', inp.ngFuelOn && Math.abs(K.ngFuel - inp.ngFuelSet) > 5 ? [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`, `set ${fmt(inp.ngFuelSet, 0)}: not reachable`] : [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h${inp.ngFuelOn ? ' (set)' : ''}`], 'fuel'));
   fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C${K.airBypass > 0.05 ? ` · ${fmt(K.airBypass, 0)} % bypasses cold coil` : ''}`], 'blower'));
   fl.push(lbl(990, 512, 'middle', [`${fmt(K.Wblow / 1000, 2)} MW`], 'blower'));
-  fl.push(lbl(892, 300, 'start', ['Dilution air', `${fmt(K.dil, 0)} Nm³/h`, K.dil > 0 ? `HR inlet ${fmt(K.Thr, 0)} °C` : ''], 'hru'));
+  fl.push(lbl(892, 300, 'start', ['Dilution air', `${fmt(K.dil, 0)} Nm³/h`, K.dilC02 > 1 ? `set ${fmt(inp.dilAir, 0)} + TC-C02 ${fmt(K.dilC02, 0)}` : (inp.hrAuto ?? 1) ? 'TC-C02 auto' : 'TC-C02 manual', `HR inlet ${fmt(K.Thr, 0)} °C`], 'hru'));
   fl.push(lbl(945, 98, 'start', [`NG ${fmt(L['309'].nm3, 0)}`], 'ngraw'));
   fl.push(lbl(945, 222, 'start', [`${fmt(K.TngPre, 0)} °C enrich. + superheat`], 'ngraw'));
   fl.push(lbl(372, 30, 'start', ['NG superheat', `${fmt(inp.superNG, 0)} · ${fmt(K.TngPre, 0)} °C`], 'ngraw'));

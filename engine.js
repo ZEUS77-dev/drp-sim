@@ -159,7 +159,7 @@
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hrAuto: 1, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -452,7 +452,7 @@
       };
       // dilution air: the set flow, plus whatever TC-C02 (heat recovery inlet limit) or TC-C03 (hot air limit) need
       let dilNm3 = I.dilAir, dilC02 = 0, dilC03 = 0;
-      if (mixDil(dilNm3).T > I.hrSP) { let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; } dilC02 = (d0 + d1) / 2 - dilNm3; }
+      if ((I.hrAuto ?? 1) && mixDil(dilNm3).T > I.hrSP) { /* TC-C02 in auto */ let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; } dilC02 = (d0 + d1) / 2 - dilNm3; }
       if (I.hotAirSP > 0 && chain(dilNm3 + dilC02).e1.Tco > I.hotAirSP) { let d0 = dilNm3 + dilC02, d1 = d0 + 200000; for (let i = 0; i < 40; i++) { const dm = (d0 + d1) / 2; if (chain(dm).e1.Tco > I.hotAirSP) d0 = dm; else d1 = dm; } dilC03 = (d0 + d1) / 2 - dilNm3 - dilC02; }
       const dilAuto = dilC02 + dilC03; dilNm3 += dilAuto;
       const ch = chain(dilNm3), dil = ch.m.dn, Thr = ch.m.T, flueHR = ch.fl;
@@ -652,6 +652,7 @@
     chk(I.Tref > 1000, 'alarm', 'Reformed gas temperature above design max 1000 °C (line 9).');
     chk(K.Tflue > 1200, 'alarm', `Reformer flue gas ${K.Tflue.toFixed(0)} °C above 1200 °C.`);
     chk(K.Thr > 1175, 'alarm', 'Heat recovery inlet above 1175 °C.');
+    chk(!(I.hrAuto ?? 1) && R.Thr > I.hrSP + 0.5, 'alarm', `Heat recovery inlet ${R.Thr.toFixed(0)} °C above the ${(+I.hrSP).toFixed(0)} °C limit: TC-C02 is in manual and the set dilution air is not enough.`);
     chk(R.dilC02 > 1, 'warn', `TC-C02 is adding ${R.dilC02.toFixed(0)} Nm³/h dilution air on top of the set flow to hold the heat recovery inlet at ${I.hrSP.toFixed(0)} °C.`);
     chk(R.dilC03 > 1, 'warn', `TC-C03 is adding ${R.dilC03.toFixed(0)} Nm³/h dilution air to hold hot combustion air at ${(+I.hotAirSP).toFixed(0)} °C.`);
     chk(K.TflueOut > 530, 'alarm', `Flue gas out of heat recovery ${K.TflueOut.toFixed(0)} °C above max 530 °C.`);
