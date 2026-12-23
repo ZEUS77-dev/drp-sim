@@ -157,7 +157,7 @@
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
-    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
+    dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PboOn: 0, PboSet: 1.645, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hrAuto: 1, hotAirSP: 0, airBypass: 0, refWgs: 0, bustleLossAdj: 0, poxPct: 22.58, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
@@ -285,12 +285,13 @@
     let Tpc = I.TpcOn ? I.TpcSet : I.Tsw + 2, Gb_ratio = 1;
     let RES = {};
     let Pd = 1.913, PrefOut = 1.592, Pbustle = 1.533, Ps = 0.285;
+    let PtopC = I.Ptop, PboErr = 0; // furnace top pressure: input, or back-calculated from a set bustle inlet pressure
 
     for (let iter = 0; iter < (cal.maxIter || 80); iter++) {
       const topPrev = tot(top.n);
       // ---- top gas scrubber ----
       const topFlowRatio = tot(top.n) * NM3 / REF.top;
-      const Pscr = I.PscrOn ? I.PscrSet : I.Ptop - cal.dPscrub * topFlowRatio ** 2; // scrubber pressure: set directly or top pressure minus scrubber drop
+      const Pscr = I.PscrOn ? I.PscrSet : PtopC - cal.dPscrub * topFlowRatio ** 2; // scrubber pressure: set directly or top pressure minus scrubber drop
       const PscrA = Pscr + PATM;
       const Tfs = Tpc + 5;
       const yPS = Math.min(psat(I.Tps) / PscrA, 0.9), yFS = Math.min(psat(Tfs) / PscrA, 0.9);
@@ -343,13 +344,15 @@
       const Gb = tot(bn); Gb_ratio = Gb * NM3 / REF.bustle;
 
       // ---- pressures (quadratic in flow) ----
-      const erg = ergun(I, cal, top.n, top.T, add(bn, nTZ, nCZ, nBS, nRH), Tb, I.Ptop);
+      const erg = ergun(I, cal, top.n, top.T, add(bn, nTZ, nCZ, nBS, nRH), Tb, PtopC);
       Pbustle = erg.Pb;
       const aPort = Math.PI / 4 * (I.nPortA * (I.dPortA / 1000) ** 2 + I.nPortB * (I.dPortB / 1000) ** 2);
       const rhoB = (Pbustle + PATM) * 1e5 * mwMix(bn) / (8314.46 * (Tb + 273.15));
       const vPort = Gb / 3600 * 8314.46 * (Tb + 273.15) / ((Pbustle + PATM) * 1e5) / aPort;
       const dPport = cal.kPort * 0.5 * rhoB * vPort * vPort / 1e5;
       const Pbo = Pbustle + dPport;
+      // bustle inlet pressure set: top pressure = bustle inlet - port loss - furnace bed dP (relaxed, converges with the loop)
+      if (I.PboOn) { PboErr = I.PboSet - Pbo; PtopC = Math.max(0.01, PtopC + 0.8 * PboErr); }
       PrefOut = Pbo + cal.dPrb * refFlowRatio ** 2;
       const PrefIn = PrefOut + cal.dPref * feedFlowRatio ** 2;
       const PdsOut = PrefIn + cal.dPpre * feedFlowRatio ** 2 / 2; // DS unit sits midway through the feed gas preheater
@@ -507,7 +510,7 @@
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
+      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, PtopC, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TairIn, fBy, dilC02, dilC03, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -518,7 +521,7 @@
       const rl = 0.7;
       const nn = {}; for (const k of new Set([...Object.keys(top.n), ...Object.keys(topN)])) nn[k] = (top.n[k] || 0) * (1 - rl) + (topN[k] || 0) * rl;
       top = { n: nn, T: top.T * (1 - rl) + Ttop * rl };
-      if (iter > 5 && Math.abs(tot(top.n) - topPrev) / topPrev < 1e-7 && Math.abs(e1.Tco - TairHot) < 0.01) break;
+      if (iter > 5 && Math.abs(tot(top.n) - topPrev) / topPrev < 1e-7 && Math.abs(e1.Tco - TairHot) < 0.01 && Math.abs(PboErr) < 2e-4) break;
     }
     RES.top = top;
     RES.warn = warn;
@@ -539,7 +542,7 @@
   function post(R, D) {
     const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
     const L = {};
-    L['101'] = g(R.top.n, R.top.T, I.Ptop);
+    L['101'] = g(R.top.n, R.top.T, R.PtopC);
     L['102'] = g(R.proc, I.Tps, R.Pscr);
     L['103'] = g(add(R.proc, R.rc, R.nSH), R.Tsuct, R.Ps);
     L['105'] = g(add(R.proc, R.rc, R.nSH), R.Tdis, R.PdC);
@@ -595,7 +598,7 @@
       refDuty: R.ref.duty / 4.1868e6, refCH4: pct(R.ref.out.n).CH4, refConv: 100 * R.ref.conv,
       oxRatio: ((R.feed.H2O || 0) + (R.feed.CO2 || 0)) / hcCarbon(R.feed), sc: (R.feed.H2O || 0) / hcCarbon(R.feed),
       ngTotal, ngNm3t: ngTotal / prod, ngGcalt: ngLHV / prod, ngGJt: ngLHV * 4.1868 / prod, ngHHVGcalt: ngLHV * ngHHVfac / prod,
-      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.PdC + PATM, PdReq: R.Pd, Pthr: R.PdC - R.Pd, dsDP: 1000 * R.ds.dP, dsU: R.ds.u, dsQ: R.ds.Q, dsN: R.ds.nV, dsFrac: 100 * R.ds.frac, dsT: R.TfgMid,
+      Tint: R.Tint, Pint: R.Pint, Wgas1: R.Wgas1, Wgas2: R.Wgas2, Wbrake1: R.Wbrake1, Wbrake2: R.Wbrake2, compQ: tot(R.suct) * NM3, PsA: R.Ps + PATM, PdA: R.PdC + PATM, PdReq: R.Pd, Pthr: R.PdC - R.Pd, Ptop: R.PtopC, dsDP: 1000 * R.ds.dP, dsU: R.ds.u, dsQ: R.ds.Q, dsN: R.ds.nV, dsFrac: 100 * R.ds.frac, dsT: R.TfgMid,
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
@@ -645,7 +648,8 @@
     // alarms vs balance maxima & operating guidance
     const A = R.warn.slice();
     const chk = (cond, lvl, msg) => { if (cond) A.push({ lvl, msg }); };
-    chk(I.PscrOn && I.PscrSet >= I.Ptop, 'warn', `Scrubber pressure ${(+I.PscrSet).toFixed(3)} barg is not below furnace top pressure ${(+I.Ptop).toFixed(3)} barg.`);
+    chk(I.PscrOn && I.PscrSet >= R.PtopC, 'warn', `Scrubber pressure ${(+I.PscrSet).toFixed(3)} barg is not below furnace top pressure ${R.PtopC.toFixed(3)} barg.`);
+    chk(I.PboOn && R.PtopC < 0.05, 'alarm', `Bustle inlet pressure ${(+I.PboSet).toFixed(3)} barg is too low to push the bustle gas through the furnace: top pressure would be ${R.PtopC.toFixed(3)} barg.`);
     chk(R.infeasible, 'alarm', 'Process gas demand exceeds available top gas: top gas fuel driven to minimum. Reduce process gas flow (FC on line 112) or raise reducing gas generation.');
     chk(K.Tb > 1050, 'alarm', `Bustle gas ${K.Tb.toFixed(0)} °C above design max 1050 °C (line 13).`);
     chk(K.Tb > 1000 && K.Tb <= 1050, 'warn', `Bustle gas ${K.Tb.toFixed(0)} °C: clustering/sticking risk above ~1000 °C.`);
