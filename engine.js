@@ -159,7 +159,7 @@
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -330,7 +330,7 @@
       const feedFlowRatio = tot(feed) * NM3 / REF.feed;
 
       // ---- reformer ----
-      const load = feedFlowRatio / refCap, dT1eff = cal.dT1 * Math.pow(load, 1.2);
+      const load = feedFlowRatio / refCap, dT1eff = (I.refApp > 0 ? I.refApp : cal.dT1) * Math.pow(load, 1.2); // CH4 approach: plant-calibrated input or design fit
       const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, Object.assign({}, cal, { dT1: dT1eff }));
       const refFlowRatio = tot(ref.out.n) * NM3 / REF.ref;
 
@@ -413,7 +413,7 @@
         const Fp = tot(cp.prod) + tot(nAuxAir) - (nAuxAir.O2 || 0);
         // main air A (kmol): flue O2 = 0.1975 A - S ; flue tot = Fp + A - S ... (aux air O2 used first)
         const xO2 = COMP.air.O2 / 100;
-        const Aair = Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0);
+        const Aair = I.airOn ? Math.max(I.airSet / NM3, 0) : Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0); // main air: set directly, or trimmed to the flue O2 setpoint
         const air = scale(COMP.air, Aair / 100);
         const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
         const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, I.Tamb + 14);
@@ -593,7 +593,7 @@
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
-      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
+      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: 100 * Math.max(R.flueBox.O2 || 0, -1e9) / tot(R.flueBox), flueO2set: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
       condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
       Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
       solidsPonds: R.solidsWater, Pd: R.PdC, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
@@ -685,6 +685,8 @@
     chk(I.PdOn && K.Pthr < -0.005, 'alarm', `Set compressor discharge ${(+I.PdSet).toFixed(3)} barg is below the ${K.PdReq.toFixed(3)} barg the loop needs at this flow: the process gas flow cannot be delivered.`);
     chk(I.dsN > 2, 'warn', `All three desulfurization vessels in service: no standby vessel.`);
     chk(K.dsDP > 150, 'warn', `Desulfurization vessel ΔP ${K.dsDP.toFixed(0)} mbar, well above the 85–110 mbar normally seen.`);
+    chk(I.airOn && K.flueO2 < 0.5, 'alarm', `Flue O₂ ${K.flueO2.toFixed(2)} % with main air fixed at ${Math.round(I.airSet).toLocaleString('en-US')} Nm³/h: not enough air for complete combustion.`);
+    chk(I.airOn && K.flueO2 > 4, 'warn', `Flue O₂ ${K.flueO2.toFixed(2)} %: excess air is costing reformer efficiency.`);
     chk(K.Pd > 2.454, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.454 barg (line 4).`);
     chk(K.compQ > 244639, 'alarm', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet maximum 244,639 (case A).`);
     chk(K.compQ > 232876 && K.compQ <= 244639, 'warn', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet normal 232,876.`);

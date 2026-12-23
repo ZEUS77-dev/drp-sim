@@ -494,7 +494,7 @@ code{font-size:13px}
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -665,7 +665,7 @@ code{font-size:13px}
       const feedFlowRatio = tot(feed) * NM3 / REF.feed;
 
       // ---- reformer ----
-      const load = feedFlowRatio / refCap, dT1eff = cal.dT1 * Math.pow(load, 1.2);
+      const load = feedFlowRatio / refCap, dT1eff = (I.refApp > 0 ? I.refApp : cal.dT1) * Math.pow(load, 1.2); // CH4 approach: plant-calibrated input or design fit
       const ref = reformer(mk(feed, TfgPre, Pd), I.Tref, PrefOut, Object.assign({}, cal, { dT1: dT1eff }));
       const refFlowRatio = tot(ref.out.n) * NM3 / REF.ref;
 
@@ -748,7 +748,7 @@ code{font-size:13px}
         const Fp = tot(cp.prod) + tot(nAuxAir) - (nAuxAir.O2 || 0);
         // main air A (kmol): flue O2 = 0.1975 A - S ; flue tot = Fp + A - S ... (aux air O2 used first)
         const xO2 = COMP.air.O2 / 100;
-        const Aair = Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0);
+        const Aair = I.airOn ? Math.max(I.airSet / NM3, 0) : Math.max((S + yO2 * (Fp - S)) / (xO2 - yO2), 0); // main air: set directly, or trimmed to the flue O2 setpoint
         const air = scale(COMP.air, Aair / 100);
         const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
         const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, I.Tamb + 14);
@@ -928,7 +928,7 @@ code{font-size:13px}
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
-      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
+      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: 100 * Math.max(R.flueBox.O2 || 0, -1e9) / tot(R.flueBox), flueO2set: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
       condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
       Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
       solidsPonds: R.solidsWater, Pd: R.PdC, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
@@ -1020,6 +1020,8 @@ code{font-size:13px}
     chk(I.PdOn && K.Pthr < -0.005, 'alarm', `Set compressor discharge ${(+I.PdSet).toFixed(3)} barg is below the ${K.PdReq.toFixed(3)} barg the loop needs at this flow: the process gas flow cannot be delivered.`);
     chk(I.dsN > 2, 'warn', `All three desulfurization vessels in service: no standby vessel.`);
     chk(K.dsDP > 150, 'warn', `Desulfurization vessel ΔP ${K.dsDP.toFixed(0)} mbar, well above the 85–110 mbar normally seen.`);
+    chk(I.airOn && K.flueO2 < 0.5, 'alarm', `Flue O₂ ${K.flueO2.toFixed(2)} % with main air fixed at ${Math.round(I.airSet).toLocaleString('en-US')} Nm³/h: not enough air for complete combustion.`);
+    chk(I.airOn && K.flueO2 > 4, 'warn', `Flue O₂ ${K.flueO2.toFixed(2)} %: excess air is costing reformer efficiency.`);
     chk(K.Pd > 2.454, 'alarm', `Compressor discharge ${K.Pd.toFixed(2)} barg above max 2.454 barg (line 4).`);
     chk(K.compQ > 244639, 'alarm', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet maximum 244,639 (case A).`);
     chk(K.compQ > 232876 && K.compQ <= 244639, 'warn', `Compressor suction ${Math.round(K.compQ).toLocaleString('en-US')} Nm³/h wet above data-sheet normal 232,876.`);
@@ -1078,6 +1080,9 @@ const G = [
   ['Reformer & combustion', [
     ['Tref', 'Reformed gas temperature', '°C', 900, 1000, 0.5, 'Line 9 · fuel trim via FC-B06 / PC-B08'],
     ['flueO2', 'Flue gas O₂ (wet)', 'vol %', 0.5, 4, 0.01, 'Combustion air FC-B07 / PC-B02'],
+    ['airOn', 'Set main combustion air directly', 'bool', 0, 1, 1, 'Off: main air trims to hold the flue O₂ setpoint. On: main air is fixed and flue O₂ follows'],
+    ['airSet', 'Main combustion air (CP-B01)', 'Nm³/h', 100000, 450000, 100, 'Line 22, to the burners via the hot air coil'],
+    ['refApp', 'Reformer CH₄ approach to equilibrium', 'K', 0, 250, 0.1, 'At design load. 0 = design fit from the 2018 balance (86.5 K). Lower = more active catalyst = less CH₄ slip. Enter measured reformed gas CH₄ under lab data to see the approach it implies'],
     ['ngFuelOn', 'Set NG fuel to burners directly', 'bool', 0, 1, 1, 'Off: NG fuel trims to hold the reformed gas temperature. On: NG fuel is fixed and the reformed gas temperature follows'],
     ['ngFuelSet', 'NG fuel to burners', 'Nm³/h', 0, 15000, 10, 'Line 18 · NG trim into the top gas fuel (HHRU off-gas quality)'],
     ['auxNG', 'Auxiliary burner NG', 'Nm³/h', 0, 8000, 10, 'Line 17, HHRU off-gas quality'],
@@ -1180,6 +1185,11 @@ function syncCtl() {
   for (const id in META) { const el = $('n_' + id); if (el.type === 'checkbox') el.checked = !!inp[id]; else if (document.activeElement !== el) el.value = (+inp[id]).toFixed(DD(id)); $('w_' + id).classList.toggle('chg', chg(id)); $('w_' + id).classList.remove('bad'); }
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
+  { const ao = !!inp.airOn; $('n_flueO2').disabled = ao; $('n_airSet').disabled = !ao;
+    if (last) { $('d_flueO2').textContent = ao ? `follows main air · now ${fmt(last.K.flueO2, 2)} %` : `design ${fmt(DEF.flueO2, 2)}`;
+      $('d_airSet').textContent = ao ? `set directly · flue O₂ ${fmt(last.K.flueO2, 2)} %` : `off · now calculated ${fmt(last.K.airMain)} Nm³/h`;
+      const ld = Math.pow(last.raw.load, 1.2), mA = last.K.measApproach;
+      $('d_refApp').textContent = (inp.refApp > 0 ? `set · effective ${fmt(last.K.approach, 1)} K at this load` : `design fit ${fmt(last.raw.cal.dT1, 1)} K · effective ${fmt(last.K.approach, 1)} K`) + (mA != null ? ` · measured CH₄ implies ${fmt(mA / ld, 1)} K` : ''); } }
   { const fo = !!inp.ngFuelOn; $('n_Tref').disabled = fo; $('n_ngFuelSet').disabled = !fo;
     $('d_Tref').textContent = fo ? `solved for NG fuel ${fmt(inp.ngFuelSet)} Nm³/h` : `design ${fmt(DEF.Tref, DD('Tref'))}`;
     if (last) $('d_ngFuelSet').textContent = fo ? `set directly · design ${fmt(DEF.ngFuelSet)}` : `off · now calculated ${fmt(last.K.ngFuel)} Nm³/h`; }
@@ -1293,12 +1303,12 @@ const HOT = {
   h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
   h2b: ['H₂ injection to bustle gas', ['h2Bustle', 'h2BustleT']],
   hru: ['Heat recovery', ['hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
-  ref: ['Reformer RF-A40', ['Tref', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
+  ref: ['Reformer RF-A40', ['Tref', 'refApp', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'airOn', 'airSet', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
   refgas: ['Reformed gas', ['Tref', 'reheat', 'reheatT', 'minRefCO2', 'minRefH2CO', 'measCH4']],
   mx44: ['Bustle gas mixer MX-A44', ['enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'reheat', 'reheatT'], [406, 381, 38, 38]],
   fuel: ['Top gas fuel & NG trim', ['ngFuelOn', 'ngFuelSet', 'auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
   ngraw: ['Raw NG: enrichment & superheat', ['enrichNG', 'superNG', 'sulfur', 'rCH4','rC2','rC3','rC4','rC5','rC6','rCO2','rN2']],
-  blower: ['Main air blower CP-B01', ['Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
+  blower: ['Main air blower CP-B01', ['airOn', 'airSet', 'Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
   stack: ['Ejector stack ST-C10', ['ejAir', 'sealFlue', 'dilAir'], [1108, 34, 52, 270]],
 };
 const HX = r => { const x = FX(r[0]); return [x, r[1], FX(r[0] + r[2]) - x, r[3]]; };
