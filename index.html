@@ -258,7 +258,7 @@ code{font-size:13px}
 <button role="tab" data-p="pn">Model notes</button>
 </nav>
 <div class="pane on" id="pg">
-<div class="tools"><button id="cpy" type="button">Copy gas table as CSV</button><label class="pdft"><input type="checkbox" id="pdfv"> Show 2018 balance values</label><span id="cpym" style="color:var(--mute)"></span></div>
+<div class="tools"><button id="cpy" type="button">Copy gas table as CSV</button><label class="pdft"><input type="checkbox" id="pdfv"> Show 2018 balance values</label><label class="pdft"><input type="checkbox" id="dryv"> Dry basis compositions</label><span id="cpym" style="color:var(--mute)"></span></div>
 <div class="scroll"><table id="tg"></table></div>
 <p>PDF columns are the 2018 gas balance (DWG E4556-00001-P1-020 Rev A) nominal values. Δ is model minus PDF. Lines marked “calc” have no single PDF line (e.g. total flue gas leaving the reformer box before the seal-gas split).</p>
 </div>
@@ -1541,10 +1541,12 @@ const SPS = ['CO', 'CO2', 'H2', 'H2O', 'CH4', 'N2', 'O2'];
 const sub = s => s.replace(/(\d)/g, '<sub>$1</sub>');
 function dlt(v, p, d) { if (p == null || v == null || !isFinite(v)) return '<td></td>'; const dv = v - p; return `<td class="d">${Math.abs(dv) < 0.5 * 10 ** -d ? '0' : (dv > 0 ? '+' : '') + fmt(dv, d)}</td>`; }
 let csv = '';
+let DRY = false;
 function tables(r) {
   const L = r.L;
   const rows = [['Gas loop', ['101', '102', 'SH', '103', '105', '108', '112', '307', '114', '115', '116', '37', '309', '312', '493', 'H2F', 'H2B', '121', '313', '317', '233']], ['Reformer fuel & air', ['141', '142', '310', '144', '311', '403', '404', '405', '410']], ['Flue gas & stack', ['FLUE', '220', '406', 'HRIN', 'HROUT', '431', '209']]];
-  csv = ['Line,Stream,Nm3/h,PDF Nm3/h,T C,PDF T C,P barg,' + SPS.join(',') + ',LHV kcal/Nm3'];
+  const CSP = DRY ? SPS.filter(s => s !== 'H2O') : SPS;
+  csv = ['Line,Stream,Nm3/h,PDF Nm3/h,T C,PDF T C,P barg,' + CSP.map(s => s + (DRY ? ' %dry' : ' %')).join(',') + ',LHV kcal/Nm3'];
   // streams across, properties down (like a PFD stream table)
   const cols = rows.flatMap(([sec, ls]) => ls.map(l => ({ sec, l, x: L[l], p: PD[l] || [], rf: ref.L[l] })));
   const td = v => `<td>${v}</td>`, mt = v => `<td class="pm">${v}</td>`;
@@ -1558,13 +1560,17 @@ function tables(r) {
   GR('Temperature, °C', c => td(fmt(c.x.T, 0)));
   GR('PDF, °C', c => mt(c.p[1] == null ? '' : fmt(c.p[1])), 'pr');
   GR('Pressure, barg', c => td(fmt(c.x.P, 3)));
+  // wet (as flowing) or dry basis: dry = component ÷ (100 − H2O) × 100, H2O row dropped
+  const dryF = y => (y && y.H2O != null && y.H2O < 100) ? 100 / (100 - y.H2O) : 1;
+  if (DRY) GR('Dry gas flow, Nm³/h', c => td(fmt(c.x.nm3 * (1 - (c.x.pct.H2O || 0) / 100))));
   for (const sp of SPS) {
-    GR(`${sub(sp)}, %`, c => td(c.x.nm3 > 0 ? fmt(c.x.pct[sp], 2) : ''));
-    if (cols.some(c => c.p[3] && c.p[3][sp] != null)) GR('PDF', c => mt(c.p[3] && c.p[3][sp] != null ? fmt(c.p[3][sp], 2) : ''), 'pr');
+    if (DRY && sp === 'H2O') continue;
+    GR(`${sub(sp)}, %${DRY ? ' dry' : ''}`, c => td(c.x.nm3 > 0 ? fmt(c.x.pct[sp] * (DRY ? dryF(c.x.pct) : 1), 2) : ''));
+    if (cols.some(c => c.p[3] && c.p[3][sp] != null)) GR('PDF', c => mt(c.p[3] && c.p[3][sp] != null ? fmt(c.p[3][sp] * (DRY ? dryF(c.p[3]) : 1), 2) : ''), 'pr');
   }
   GR('LHV, kcal/Nm³', c => td(c.x.lhv > 0.5 ? fmt(c.x.lhv) : ''));
   GR(`Flow vs ${refName}`, c => dlt(c.x.nm3, c.rf && c.rf.nm3, 0));
-  for (const c of cols) csv.push([c.p[5] || c.l, c.p[4] || '', c.x.nm3.toFixed(0), c.p[0] ?? '', c.x.T.toFixed(1), c.p[1] ?? '', c.x.P.toFixed(3), ...SPS.map(s => c.x.pct[s].toFixed(3)), c.x.lhv.toFixed(0)].join(','));
+  for (const c of cols) csv.push([c.p[5] || c.l, c.p[4] || '', c.x.nm3.toFixed(0), c.p[0] ?? '', c.x.T.toFixed(1), c.p[1] ?? '', c.x.P.toFixed(3), ...CSP.map(s => (c.x.pct[s] * (DRY ? dryF(c.x.pct) : 1)).toFixed(3)), c.x.lhv.toFixed(0)].join(','));
   $('tg').innerHTML = h + '</tbody>';
   // solids
   const S = r.S;
@@ -1771,6 +1777,7 @@ let last = null;
 document.querySelectorAll('#tabs nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('#tabs nav button').forEach(x => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p)); if (b.dataset.p === 'sw') sweep(); if (b.dataset.p === 'pf' && last) furnace(last); }));
 $('pdfv').addEventListener('change', e => $('app').classList.toggle('nopdf', !e.target.checked));
+$('dryv').addEventListener('change', e => { DRY = e.target.checked; if (window.jssLast) run(); });
 $('cpy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv.join('\n')); $('cpym').textContent = 'Copied.'; } catch (e) { $('cpym').textContent = 'Clipboard blocked here; select the table and copy instead.'; } });
 
 // ---------- sweep ----------
