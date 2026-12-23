@@ -491,7 +491,7 @@ code{font-size:13px}
     prodT: 0, scaleGas: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
-    procGas: 201000, recycle: 0, superNG: 5400, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
+    procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
     flueO2: 1.45, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
@@ -1078,6 +1078,8 @@ const G = [
   ['Reformer & combustion', [
     ['Tref', 'Reformed gas temperature', '°C', 900, 1000, 0.5, 'Line 9 · fuel trim via FC-B06 / PC-B08'],
     ['flueO2', 'Flue gas O₂ (wet)', 'vol %', 0.5, 4, 0.01, 'Combustion air FC-B07 / PC-B02'],
+    ['ngFuelOn', 'Set NG fuel to burners directly', 'bool', 0, 1, 1, 'Off: NG fuel trims to hold the reformed gas temperature. On: NG fuel is fixed and the reformed gas temperature follows'],
+    ['ngFuelSet', 'NG fuel to burners', 'Nm³/h', 0, 15000, 10, 'Line 18 · NG trim into the top gas fuel (HHRU off-gas quality)'],
     ['auxNG', 'Auxiliary burner NG', 'Nm³/h', 0, 8000, 10, 'Line 17, HHRU off-gas quality'],
     ['auxAir', 'Auxiliary air', 'Nm³/h', 0, 50000, 100, 'Line 24 · CP-B20'],
     ['Tamb', 'Ambient air', '°C', 10, 50, 0.5, 'Blower discharge ≈ ambient + 14 °C (line 22 at 50 °C)']]],
@@ -1178,6 +1180,9 @@ function syncCtl() {
   for (const id in META) { const el = $('n_' + id); if (el.type === 'checkbox') el.checked = !!inp[id]; else if (document.activeElement !== el) el.value = (+inp[id]).toFixed(DD(id)); $('w_' + id).classList.toggle('chg', chg(id)); $('w_' + id).classList.remove('bad'); }
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
+  { const fo = !!inp.ngFuelOn; $('n_Tref').disabled = fo; $('n_ngFuelSet').disabled = !fo;
+    $('d_Tref').textContent = fo ? `solved for NG fuel ${fmt(inp.ngFuelSet)} Nm³/h` : `design ${fmt(DEF.Tref, DD('Tref'))}`;
+    if (last) $('d_ngFuelSet').textContent = fo ? `set directly · design ${fmt(DEF.ngFuelSet)}` : `off · now calculated ${fmt(last.K.ngFuel)} Nm³/h`; }
   { const on = inp.prodT > 0; $('n_oxide').disabled = on; $('w_scaleGas').style.opacity = on ? '' : '.5'; $('n_scaleGas').disabled = !on;
     for (const [sw, v, get, u, dd] of [['PdOn', 'PdSet', r => r.raw.Pd, 'barg', 3], ['PscrOn', 'PscrSet', r => r.raw.Pscr, 'barg', 3], ['TpcOn', 'TpcSet', r => r.raw.Tpc, '°C', 1]]) {
       const set = !!inp[sw]; $('n_' + v).disabled = !set;
@@ -1288,10 +1293,10 @@ const HOT = {
   h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
   h2b: ['H₂ injection to bustle gas', ['h2Bustle', 'h2BustleT']],
   hru: ['Heat recovery', ['hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
-  ref: ['Reformer RF-A40', ['Tref', 'flueO2', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
+  ref: ['Reformer RF-A40', ['Tref', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
   refgas: ['Reformed gas', ['Tref', 'reheat', 'reheatT', 'minRefCO2', 'minRefH2CO', 'measCH4']],
   mx44: ['Bustle gas mixer MX-A44', ['enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'reheat', 'reheatT'], [406, 381, 38, 38]],
-  fuel: ['Top gas fuel & NG trim', ['auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
+  fuel: ['Top gas fuel & NG trim', ['ngFuelOn', 'ngFuelSet', 'auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
   ngraw: ['Raw NG: enrichment & superheat', ['enrichNG', 'superNG', 'sulfur', 'rCH4','rC2','rC3','rC4','rC5','rC6','rCO2','rN2']],
   blower: ['Main air blower CP-B01', ['Tamb', 'flueO2', 'auxAir', 'dilAir'], [972, 522, 36, 36]],
   stack: ['Ejector stack ST-C10', ['ejAir', 'sealFlue', 'dilAir'], [1108, 34, 52, 270]],
@@ -1673,15 +1678,31 @@ function alarms(r) {
 // discharge-rate target: scale gas flows (optional) and solve the oxide feed by secant iteration
 const SCALED = ['procGas', 'feedNG', 'superNG', 'enrichNG', 'o2', 'tzNG', 'czNG', 'reheat', 'h2Feed', 'h2Bustle'];
 function effective() {
-  if (!(inp.prodT > 0)) return { eff: inp, note: '' };
-  const eff = Object.assign({}, inp), f = inp.prodT / DDISCH;
-  if (inp.scaleGas) for (const k of SCALED) if (k in eff) eff[k] = inp[k] * f;
-  const [, , , mn, mx] = META.oxide, d = ox => { eff.oxide = ox; return E.simulate(eff).K.disch - inp.prodT; };
-  let x0 = Math.min(mx, Math.max(mn, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1))), f0 = d(x0), x1 = x0 + 2, f1 = d(x1);
-  for (let i = 0; i < 12 && Math.abs(f1) > 0.005; i++) { if (f1 === f0) break; const x2 = Math.min(mx, Math.max(mn, x1 - f1 * (x1 - x0) / (f1 - f0))); x0 = x1; f0 = f1; x1 = x2; f1 = d(x1); }
-  eff.oxide = x1; inp.oxide = +x1.toFixed(2);
-  const hit = Math.abs(f1) < 0.05;
-  return { eff, note: hit ? `oxide feed ${fmt(x1, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${mn}–${mx} t/h` };
+  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0;
+  if (!fuelOn && !prodOn) return { eff: inp, note: '' };
+  const eff = Object.assign({}, inp), f = prodOn ? inp.prodT / DDISCH : 1, notes = [];
+  if (prodOn && inp.scaleGas) for (const k of SCALED) if (k in eff) eff[k] = inp[k] * f;
+  const secant = (key, get, tgt, x0, step, mn, mx, tol) => {
+    const d = x => { eff[key] = x; return get(E.simulate(eff)) - tgt; };
+    x0 = Math.min(mx, Math.max(mn, x0)); let f0 = d(x0), x1 = x0 + step <= mx ? x0 + step : x0 - step, f1 = d(x1);
+    for (let i = 0; i < 12 && Math.abs(f1) > tol; i++) { if (f1 === f0) break; const x2 = Math.min(mx, Math.max(mn, x1 - f1 * (x1 - x0) / (f1 - f0))); x0 = x1; f0 = f1; x1 = x2; f1 = d(x1); }
+    if (Math.abs(f1) > tol) { // fall back to bisection over the whole range (handles flat stretches such as NG fuel = 0)
+      let a = mn, b = mx, fa = d(a), fb = d(b);
+      if (fa * fb > 0) { const lo = Math.abs(fa) < Math.abs(fb); eff[key] = lo ? a : b; d(eff[key]); return false; }
+      for (let i = 0; i < 16 && b - a > 1e-3 * (mx - mn); i++) { const m = (a + b) / 2, fm = d(m); if ((fm > 0) === (fb > 0) && fm !== 0) { b = m; fb = fm; } else { a = m; fa = fm; } }
+      x1 = fa >= 0 ? a : b; f1 = d(x1);
+    }
+    eff[key] = x1; return Math.abs(f1) <= tol * 10;
+  };
+  let okF = true, okP = true;
+  for (let pass = 0; pass < (fuelOn && prodOn ? 2 : 1); pass++) {
+    // NG fuel set: the reformed gas temperature is what the burners can reach with it
+    if (fuelOn) { const [, , , mn, mx] = META.Tref; okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, mn, mx, 2); }
+    if (prodOn) { const [, , , mn, mx] = META.oxide; okP = secant('oxide', r => r.K.disch, inp.prodT, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1), 2, mn, mx, 0.005); }
+  }
+  if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable within reformed gas ${META.Tref[3]}–${META.Tref[4]} °C`); }
+  if (prodOn) { inp.oxide = +eff.oxide.toFixed(2); notes.push(okP ? `oxide feed ${fmt(eff.oxide, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${META.oxide[3]}–${META.oxide[4]} t/h`); }
+  return { eff, note: notes.join(' · ') };
 }
 function run() {
   const t = performance.now(); let r;
