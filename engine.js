@@ -159,7 +159,7 @@
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -401,7 +401,7 @@
       const topNew = { n: topN, T: Ttop };
 
       // ---- reformer combustion ----
-      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty));
+      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty)) + (I.dTboxAdj || 0); // plant-balance adjustment of the box exit temperature
       const yO2 = I.flueO2 / 100;
       const TblowOut = I.Tamb + 14 * 1; // updated below
       const firing = (xNG, beta) => {
@@ -417,7 +417,7 @@
         const air = scale(COMP.air, Aair / 100);
         const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
         const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, I.Tamb + 14);
-        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss;
+        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss - (I.boxLossAdj || 0) * 4.1868e6; // + plant-balance box loss adjustment, Gcal/h
         return { resid, ngF, fuel, air, Aair, flue, Hin };
       };
       let xNG = 3874, beta = 1, fr;
@@ -442,7 +442,7 @@
         const m = mixDil(d), fl = add(flueHR0, m.dn), fR = tot(fl) * NM3 / REF.flueHR;
         const UAs = cal.UA.map((u, i) => {
           const cr = [tot(airMain) * NM3 / REF.air, tot(feed) * NM3 / REF.feed, tot(feed) * NM3 / REF.feed, tot(ngPre) * NM3 / REF.ngPre, tot(airCold) * NM3 / REF.air][i];
-          return u * Math.pow(fR, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
+          return u * Math.pow(fR, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4) * (I['uaF' + (i + 1)] ?? 1); }); // per-coil performance factor (fouling / plant balance)
         let Tf = m.T; const e1 = hx(fl, Tf, airMain, TairIn, UAs[0]); Tf = e1.Tho;
         const e2 = hx(fl, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
         const e3 = hx(fl, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;

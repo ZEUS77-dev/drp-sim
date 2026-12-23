@@ -498,7 +498,7 @@ code{font-size:13px}
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, uaF1: 1, uaF2: 1, uaF3: 1, uaF4: 1, uaF5: 1, boxLossAdj: 0, dTboxAdj: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -740,7 +740,7 @@ code{font-size:13px}
       const topNew = { n: topN, T: Ttop };
 
       // ---- reformer combustion ----
-      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty));
+      const Tflue = I.Tref + cal.dTbox * Math.sqrt(Math.max(ref.duty, 1) / (cal.QrefD || ref.duty)) + (I.dTboxAdj || 0); // plant-balance adjustment of the box exit temperature
       const yO2 = I.flueO2 / 100;
       const TblowOut = I.Tamb + 14 * 1; // updated below
       const firing = (xNG, beta) => {
@@ -756,7 +756,7 @@ code{font-size:13px}
         const air = scale(COMP.air, Aair / 100);
         const flue = add(cp.prod, scale(COMP.air, (Aair + tot(nAuxAir)) / 100)); flue.O2 = xO2 * (Aair + tot(nAuxAir)) - cp.o2need;
         const Hin = Hstream(scale(tgf, beta), Tfs) + Hstream(ngF, 25) + Hstream(nAuxNG, 25) + Hstream(air, TairHot) + Hstream(nAuxAir, I.Tamb + 14);
-        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss;
+        const resid = Hin - Hstream(flue, Tflue) - ref.duty - cal.boxLoss - (I.boxLossAdj || 0) * 4.1868e6; // + plant-balance box loss adjustment, Gcal/h
         return { resid, ngF, fuel, air, Aair, flue, Hin };
       };
       let xNG = 3874, beta = 1, fr;
@@ -781,7 +781,7 @@ code{font-size:13px}
         const m = mixDil(d), fl = add(flueHR0, m.dn), fR = tot(fl) * NM3 / REF.flueHR;
         const UAs = cal.UA.map((u, i) => {
           const cr = [tot(airMain) * NM3 / REF.air, tot(feed) * NM3 / REF.feed, tot(feed) * NM3 / REF.feed, tot(ngPre) * NM3 / REF.ngPre, tot(airCold) * NM3 / REF.air][i];
-          return u * Math.pow(fR, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
+          return u * Math.pow(fR, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4) * (I['uaF' + (i + 1)] ?? 1); }); // per-coil performance factor (fouling / plant balance)
         let Tf = m.T; const e1 = hx(fl, Tf, airMain, TairIn, UAs[0]); Tf = e1.Tho;
         const e2 = hx(fl, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
         const e3 = hx(fl, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;
@@ -1093,6 +1093,8 @@ const G = [
     ['flueO2', 'Flue gas O₂ (wet)', 'vol %', 0.5, 4, 0.01, 'Combustion air FC-B07 / PC-B02'],
     ['airOn', 'Set main combustion air directly', 'bool', 0, 1, 1, 'Off: main air trims to hold the flue O₂ setpoint. On: main air is fixed and flue O₂ follows'],
     ['airSet', 'Main combustion air (CP-B01)', 'Nm³/h', 100000, 450000, 100, 'Line 22, to the burners via the hot air coil'],
+    ['boxLossAdj', 'Reformer box heat loss adjustment', 'Gcal/h', -60, 60, 0.01, 'Added to the design box heat loss. Fitted so the plant NG fuel gives the plant reformed gas temperature'],
+    ['dTboxAdj', 'Reformer flue exit temperature adjustment', 'K', -150, 250, 0.1, 'Added to the flue gas temperature leaving the reformer box'],
     ['refApp', 'Reformer CH₄ approach to equilibrium', 'K', 0, 250, 0.1, 'At design load. 0 = design fit from the 2018 balance (86.5 K). Lower = more active catalyst = less CH₄ slip. Enter measured reformed gas CH₄ under lab data to see the approach it implies'],
     ['ngFuelOn', 'Set NG fuel to burners directly', 'bool', 0, 1, 1, 'Off: NG fuel trims to hold the reformed gas temperature. On: NG fuel is fixed and the reformed gas temperature follows'],
     ['ngFuelSet', 'NG fuel to burners', 'Nm³/h', 0, 15000, 10, 'Line 18 · NG trim into the top gas fuel (HHRU off-gas quality)'],
@@ -1160,6 +1162,11 @@ const G = [
     ['dilAir', 'Dilution air from CP-B01', 'Nm³/h', 0, 50000, 100, 'Line 25 · mixes with flue gas before heat recovery'],
     ['hrSP', 'Heat recovery inlet limit', '°C', 1000, 1175, 1, 'TC-C02-1 adds dilution air above the set flow if exceeded'],
     ['hotAirSP', 'Hot combustion air limit (TC-C03)', '°C', 0, 800, 1, '0 = off. TC-C03-1/2 add dilution air to the flue gas when hot air to the burners exceeds this'],
+    ['uaF1', 'Hot air coil HE-B05 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil heat transfer (UA). 1 = 2018 design; below 1 = fouled'],
+    ['uaF2', 'Hot feed gas coil HE-A65 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil UA. 1 = 2018 design'],
+    ['uaF3', 'Cold feed gas coil HE-A61 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil UA. 1 = 2018 design'],
+    ['uaF4', 'NG coil HE-A62 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil UA. 1 = 2018 design'],
+    ['uaF5', 'Cold air coil HE-B04 performance', '–', 0.2, 2, 0.001, 'Multiplies the coil UA. 1 = 2018 design'],
     ['airBypass', 'Cold air coil bypass (TC-B36)', '%', 0, 80, 1, 'Share of main air sent around the cold air coil HE-B04, rejoining ahead of the hot air coil. 0 = all through the coil (as in the 2018 calibration)'],
     ['sealFlue', 'Flue gas to seal gas system', 'Nm³/h', 0, 22504, 10, 'Taken before heat recovery; 0 in 2018 design (line 26 = all flue gas)'],
     ['ejAir', 'Ejector stack air', 'Nm³/h', 250000, 521500, 500, 'Line 28 · CP-C11']]],
@@ -1247,12 +1254,14 @@ $('q').addEventListener('input', () => { const q = $('q').value.trim().toLowerCa
 // ---------- scenarios ----------
 // ---------- cases: design case plus cases saved in this browser ----------
 const CKEY = 'jssDrpCases';
+// plant cases that ship with the app (read-only): Oper 1 with heat recovery balanced to the 23-Dec-2026 DCS readings
+const BUILTIN = { 'Plant 23-Dec-2026 · Oper 1, HR balanced': {"prodT":0,"scaleGas":0,"oxide":321.63,"feoOx":0.28,"gangue":5.7,"loi":1.42,"moist":0,"coat":1.5,"oxLoss":1.463,"tzNG":4160,"czNG":0,"upperSeal":1200,"botSeal":0,"procGas":202624,"recycle":15570,"superNG":888,"ngFuelOn":1,"ngFuelSet":0,"compEta":72.1,"motorEta":97,"PdOn":1,"PdSet":2.35,"dsFrac":87,"dsN":2,"dsFoul":1,"dsD":5.749,"dsHz":2.076,"dsDz":4.7,"dsLD":2,"dsEps":0.4,"Tps":60.67,"Ptop":0.408,"PscrOn":1,"PscrSet":0.36,"TpcOn":0,"TpcSet":35,"feedNG":37472,"Tref":920,"enrichNG":17404,"o2":4352,"reheat":2030,"reheatT":920,"flueO2":2.45,"airOn":1,"airSet":265986,"refApp":80,"auxNG":730,"auxAir":26796,"Tamb":36,"hrSP":1124,"hotAirSP":0,"airBypass":34,"uaF1":0.9678,"uaF2":0.9413,"uaF3":0.9413,"uaF4":0.8188,"uaF5":1.0187,"boxLossAdj":-26.8352,"dTboxAdj":122.6208,"ejAir":488300,"sealFlue":2800,"Tsw":33,"swPW":8748,"swMCW":910,"Tmk":25,"tzT":14.5,"sulfur":4.2,"dilAir":0,"minRefCO2":1.5,"minRefH2CO":1.4,"minTref":900,"maxC2":1.2,"measCH4":1,"rCO2":0.46,"rCH4":91.67,"rN2":5.5,"rC2":1.61,"rC3":0.51,"rC4":0.14,"rC5":0.04,"rC6":0.01,"pCO2":0.4,"pCH4":92.12,"pN2":5.54,"pC2":1.46,"pC3":0.38,"pC4":0.08,"pC5":0.01,"pC6":0,"hCO2":0.46,"hCH4":91.36,"hN2":5.43,"hC2":1.7,"hC3":0.63,"hC4":0.29,"hC5":0.12,"hC6":0.06,"h2Feed":0,"h2FeedT":25,"h2Bustle":0,"h2BustleT":25,"rzH":12.156,"rzD":6.73,"epsOx":0.38,"epsProd":0.38,"phi":0.9,"dOx":12.62,"dProd":10.5,"bdOx":2.35,"bdProd":1.74,"nPortA":90,"dPortA":98,"nPortB":90,"dPortB":127} };
 let cases = {}, curCase = '';
 try { cases = JSON.parse(localStorage.getItem(CKEY) || '{}') || {}; } catch (e) { cases = {}; }
 function storeCases() { try { localStorage.setItem(CKEY, JSON.stringify(cases)); return true; } catch (e) { return false; } }
 function caseMenu() {
   const names = Object.keys(cases).sort((a, b) => a.localeCompare(b));
-  $('scen').innerHTML = `<option value="">Cases</option><option value="d:">Design case (2018 Rev A)</option>` +
+  $('scen').innerHTML = `<option value="">Cases</option><option value="d:">Design case (2018 Rev A)</option>` + Object.keys(BUILTIN).map(n => `<option value="b:${esc(n)}">${esc(n)}</option>`).join('') +
     (names.length ? `<optgroup label="Saved cases">${names.map(n => `<option value="s:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '') +
     `<optgroup label="File"><option value="x:">Export saved cases…</option><option value="i:">Import cases…</option></optgroup>`;
   $('cdel').hidden = !(curCase && cases[curCase]);
@@ -1263,6 +1272,7 @@ $('scen').addEventListener('change', e => {
   const kind = v.slice(0, 2), name = v.slice(2);
   if (kind === 'd:') loadCase('', {});
   else if (kind === 's:' && cases[name]) loadCase(name, cases[name].inp);
+  else if (kind === 'b:' && BUILTIN[name]) loadCase('', BUILTIN[name]);
   else if (kind === 'x:') exportCases();
   else if (kind === 'i:') $('cfile').click();
 });
@@ -1325,8 +1335,8 @@ const HOT = {
   mx55: ['Feed gas mixer MX-A55', ['feedNG', 'h2Feed', 'h2FeedT', 'sulfur', 'maxC2'], [581, 61, 38, 38]],
   h2f: ['H₂ injection to feed gas', ['h2Feed', 'h2FeedT']],
   h2b: ['H₂ injection to bustle gas', ['h2Bustle', 'h2BustleT']],
-  hru: ['Heat recovery', ['airBypass', 'hotAirSP', 'hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
-  ref: ['Reformer RF-A40', ['Tref', 'refApp', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'airOn', 'airSet', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
+  hru: ['Heat recovery', ['uaF1', 'uaF2', 'uaF3', 'uaF4', 'uaF5', 'airBypass', 'hotAirSP', 'hrSP', 'dilAir', 'sealFlue', 'Tamb'], [600, 110, 480, 90]],
+  ref: ['Reformer RF-A40', ['Tref', 'refApp', 'boxLossAdj', 'dTboxAdj', 'ngFuelOn', 'ngFuelSet', 'flueO2', 'airOn', 'airSet', 'auxNG', 'auxAir', 'sulfur', 'minRefCO2', 'minRefH2CO', 'minTref', 'maxC2', 'measCH4'], [560, 258, 300, 184]],
   refgas: ['Reformed gas', ['Tref', 'reheat', 'reheatT', 'minRefCO2', 'minRefH2CO', 'measCH4']],
   mx44: ['Bustle gas mixer MX-A44', ['enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'reheat', 'reheatT'], [406, 381, 38, 38]],
   fuel: ['Top gas fuel & NG trim', ['ngFuelOn', 'ngFuelSet', 'auxNG', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2']],
