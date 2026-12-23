@@ -159,7 +159,7 @@
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
     dsFrac: 87, dsN: 2, dsFoul: 1, dsD: 5.749, dsHz: 2.076, dsDz: 4.7, dsLD: 2, dsEps: 0.40, Tps: 63, Ptop: 0.408, PscrOn: 0, PscrSet: 0.301, TpcOn: 0, TpcSet: 35,
     feedNG: 32200, Tref: 970, enrichNG: 13600, o2: 2800, reheat: 6000, reheatT: 970,
-    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, ejAir: 488300, sealFlue: 0,
+    flueO2: 1.45, airOn: 0, airSet: 273560, refApp: 0, auxNG: 700, auxAir: 9300, Tamb: 36, hrSP: 1150, hotAirSP: 0, airBypass: 0, ejAir: 488300, sealFlue: 0,
     Tsw: 33, swPW: 8748, swMCW: 910, Tmk: 25,
     tzT: 25, sulfur: 3, dilAir: 0,
     minRefCO2: 1.5, minRefH2CO: 1.40, minTref: 900, maxC2: 1.2, measCH4: 0,
@@ -434,23 +434,29 @@
       const TblowA = I.Tamb + 14 * (blowNm3 / REF.air) ** 2;
       const Thr0 = TfromH(flueHR0, Hstream(flueHR0, Tflue) - cal.dTflue * cpMix(flueHR0, Tflue), Tflue - 25);
       const mixDil = d => { const dn = fromNm3(COMP.air, d); const m = add(flueHR0, dn); return { dn, T: TfromH(m, Hstream(flueHR0, Thr0) + Hstream(dn, TblowA), Thr0) }; };
-      let dilNm3 = I.dilAir, dilAuto = 0, mx = mixDil(dilNm3), Thr = mx.T, dil = mx.dn;
-      if (Thr > I.hrSP) { // TC-C02 adds dilution air on top of the set flow to hold the HR inlet temperature
-        let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; }
-        dilAuto = (d0 + d1) / 2 - dilNm3; dilNm3 += dilAuto; mx = mixDil(dilNm3); Thr = mx.T; dil = mx.dn; }
-      const flueHR = add(flueHR0, dil);
-      const fRatio = tot(flueHR) * NM3 / REF.flueHR;
       const ngPre = add(nEN, nSH); // enrichment NG + compressor superheat NG are preheated; TZ NG is injected cold
-      const UAs = cal.UA.map((u, i) => {
-        const cr = [tot(airMain) * NM3 / REF.air, tot(feed) * NM3 / REF.feed, tot(feed) * NM3 / REF.feed, tot(ngPre) * NM3 / REF.ngPre, tot(airMain) * NM3 / REF.air][i];
-        return u * Math.pow(fRatio, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
-      // iterate the coupled air path
-      let Tf = Thr, e1, e2, e3, e4, e5;
-      e1 = hx(flueHR, Tf, airMain, TairCold, UAs[0]); Tf = e1.Tho;
-      e2 = hx(flueHR, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
-      e3 = hx(flueHR, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;
-      e4 = hx(flueHR, Tf, ngPre, 25, UAs[3]); Tf = e4.Tho;
-      e5 = hx(flueHR, Tf, airMain, TblowA, UAs[4]); Tf = e5.Tho;
+      // cold air bypass (TC-B36-1/2): part of the blower air skips the cold air coil and joins its outlet ahead of the hot air coil
+      const fBy = Math.min(0.95, Math.max(0, (I.airBypass || 0) / 100)), airCold = scale(airMain, 1 - fBy), airBy = scale(airMain, fBy);
+      const TairIn = fBy > 0 ? TfromH(airMain, Hstream(airCold, TairCold) + Hstream(airBy, TblowA), TairCold) : TairCold;
+      const chain = d => { // heat recovery train for a given total dilution air flow
+        const m = mixDil(d), fl = add(flueHR0, m.dn), fR = tot(fl) * NM3 / REF.flueHR;
+        const UAs = cal.UA.map((u, i) => {
+          const cr = [tot(airMain) * NM3 / REF.air, tot(feed) * NM3 / REF.feed, tot(feed) * NM3 / REF.feed, tot(ngPre) * NM3 / REF.ngPre, tot(airCold) * NM3 / REF.air][i];
+          return u * Math.pow(fR, 0.4) * Math.pow(Math.max(cr, 0.05), 0.4); });
+        let Tf = m.T; const e1 = hx(fl, Tf, airMain, TairIn, UAs[0]); Tf = e1.Tho;
+        const e2 = hx(fl, Tf, feed, TfgMid, UAs[1]); Tf = e2.Tho;
+        const e3 = hx(fl, Tf, feed, TfgMix, UAs[2]); Tf = e3.Tho;
+        const e4 = hx(fl, Tf, ngPre, 25, UAs[3]); Tf = e4.Tho;
+        const e5 = hx(fl, Tf, airCold, TblowA, UAs[4]); Tf = e5.Tho;
+        return { m, fl, e1, e2, e3, e4, e5, Tf };
+      };
+      // dilution air: the set flow, plus whatever TC-C02 (heat recovery inlet limit) or TC-C03 (hot air limit) need
+      let dilNm3 = I.dilAir, dilC02 = 0, dilC03 = 0;
+      if (mixDil(dilNm3).T > I.hrSP) { let d0 = dilNm3, d1 = dilNm3 + 200000; for (let i = 0; i < 50; i++) { const dm = (d0 + d1) / 2; if (mixDil(dm).T > I.hrSP) d0 = dm; else d1 = dm; } dilC02 = (d0 + d1) / 2 - dilNm3; }
+      if (I.hotAirSP > 0 && chain(dilNm3 + dilC02).e1.Tco > I.hotAirSP) { let d0 = dilNm3 + dilC02, d1 = d0 + 200000; for (let i = 0; i < 40; i++) { const dm = (d0 + d1) / 2; if (chain(dm).e1.Tco > I.hotAirSP) d0 = dm; else d1 = dm; } dilC03 = (d0 + d1) / 2 - dilNm3 - dilC02; }
+      const dilAuto = dilC02 + dilC03; dilNm3 += dilAuto;
+      const ch = chain(dilNm3), dil = ch.m.dn, Thr = ch.m.T, flueHR = ch.fl;
+      let Tf = ch.Tf; const { e1, e2, e3, e4, e5 } = ch;
       const TflueOut = TfromH(flueHR, Hstream(flueHR, Tf) - cal.hrLoss, Tf);
       const relax = cal.freezeHR ? 0 : 0.6;
       TairCold = TairCold + relax * (e5.Tco - TairCold);
@@ -504,7 +510,7 @@
       RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
-        xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TngPre: e4.Tco, TblowA, ngPre, ejA,
+        xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TairIn, fBy, dilC02, dilC03, TngPre: e4.Tco, TblowA, ngPre, ejA,
         Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
         disch, bsgDust, hdri, toBriq, hbDust, fines, hbi, product, prodComp, condM3, makeup, solidsWater, quenchLoss,
         infeasible, nTZ, nCZ, nEN, nO2, nFeedNG, nAuxNG, nAuxAir, nUS, yPS, yFS };
@@ -593,7 +599,7 @@
       compMW: mwMix(R.suct), compHead: (I.compEta || 72.1) / 100 * (R.Wgas1 + R.Wgas2) * 3600 / Math.max(tot(R.suct) * mwMix(R.suct), 1) * 1000,
       o2Nm3t: I.o2 / prod, kW: kWtot, kWht: kWtot / prod, Wcomp: R.Wcomp, Wblow: R.Wblow, Wej: R.Wej,
       ngFuel: R.xNG, flare: tot(R.tgf) * (1 - R.beta) * NM3, tgfNm3: tot(R.tgf) * NM3,
-      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: 100 * Math.max(R.flueBox.O2 || 0, -1e9) / tot(R.flueBox), flueO2set: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, ThrBefore: R.Thr0,
+      tgfLHV: L['141'].lhv, airMain: tot(R.airMain) * NM3, flueO2: 100 * Math.max(R.flueBox.O2 || 0, -1e9) / tot(R.flueBox), flueO2set: I.flueO2, dil: R.dilNm3, dilAuto: R.dilAuto, dilC02: R.dilC02, dilC03: R.dilC03, TairIn: R.TairIn, TairColdOut: R.TairCold, airBypass: 100 * R.fBy, ThrBefore: R.Thr0,
       condensate: R.condM3, makeup: R.makeup, Qscrub: R.Qscrub / 4.1868e6, TswOutPW: R.TswOutPW, Tpc: R.Tpc, TpwHot: R.TpwHot,
       Tfs: R.Tfs, Qmcw: R.Qmcw / 4.1868e6, Tmcws: R.Tmcws, Tmcwr: R.Tmcwr, TswOutMCW: R.TswOutMCW,
       solidsPonds: R.solidsWater, Pd: R.PdC, Ps: R.Ps, PR: R.PR, Pbustle: R.Pbustle, Tdis: R.Tdis, Tsuct: R.Tsuct,
@@ -646,7 +652,8 @@
     chk(I.Tref > 1000, 'alarm', 'Reformed gas temperature above design max 1000 °C (line 9).');
     chk(K.Tflue > 1200, 'alarm', `Reformer flue gas ${K.Tflue.toFixed(0)} °C above 1200 °C.`);
     chk(K.Thr > 1175, 'alarm', 'Heat recovery inlet above 1175 °C.');
-    chk(R.dilAuto > 1, 'warn', `TC-C02 is adding ${R.dilAuto.toFixed(0)} Nm³/h dilution air on top of the set flow to hold the heat recovery inlet at ${I.hrSP.toFixed(0)} °C.`);
+    chk(R.dilC02 > 1, 'warn', `TC-C02 is adding ${R.dilC02.toFixed(0)} Nm³/h dilution air on top of the set flow to hold the heat recovery inlet at ${I.hrSP.toFixed(0)} °C.`);
+    chk(R.dilC03 > 1, 'warn', `TC-C03 is adding ${R.dilC03.toFixed(0)} Nm³/h dilution air to hold hot combustion air at ${(+I.hotAirSP).toFixed(0)} °C.`);
     chk(K.TflueOut > 530, 'alarm', `Flue gas out of heat recovery ${K.TflueOut.toFixed(0)} °C above max 530 °C.`);
     chk(K.Tair > 700, 'alarm', `Combustion air preheat ${K.Tair.toFixed(0)} °C above max 700 °C (line 23).`);
     chk(K.TfgPre > 600, 'alarm', `Feed gas preheat ${K.TfgPre.toFixed(0)} °C above max 600 °C (line 8).`);
