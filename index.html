@@ -1057,7 +1057,7 @@ const G = [
     ['moist', 'Pellet free moisture', 'wt %', 0, 6, 0.1, 'Evaporates in the upper furnace, leaves with top gas'],
     ['coat', 'Limestone coating', 'kg/t', 0, 10, 0.1, 'CaCO₃ calcines in the furnace: CO₂ to top gas, CaO to product'],
     ['oxLoss', 'Oxide loss to scrubber', '%', 0.5, 3, 0.01, 'Line 915'],
-    ['tzNG', 'Transition zone NG', 'Nm³/h', 0, 6000, 10, 'Line 20 · FV-A82-1…4 (M5-015), HHRU off-gas quality, injected cold'],
+    ['tzNG', 'Transition zone NG', 'Nm³/h', 0, 15000, 10, 'Line 20 · FV-A82-1…4 (M5-015), HHRU off-gas quality, injected cold'],
     ['tzT', 'Transition zone NG temperature', '°C', 5, 60, 0.5, 'Not preheated: bypasses the NG bundle'],
     ['czNG', 'Cooling zone NG', 'Nm³/h', 0, 400, 5, 'Rapid cooling NG (not in 2018 balance)'],
     ['upperSeal', 'Upper seal gas (N₂)', 'Nm³/h', 0, 3590, 10, 'PDC-D43 to TK-D40; pure N₂, rises with the top gas'],
@@ -1070,15 +1070,15 @@ const G = [
     ['PdOn', 'Set compressor discharge pressure directly', 'bool', 0, 1, 1, 'Off: the pressure the loop needs (feed gas preheater, reformer, bustle and furnace pressure drops)'],
     ['PdSet', 'Compressor discharge pressure', 'barg', 1.5, 2.7, 0.001, 'Line 4. Any excess over what the loop needs is throttled downstream; less than it needs raises an alarm'],
     ['recycle', 'Compressor recycle', 'Nm³/h', 0, 40000, 100, 'Line 5/10 · TDC-A04 / FV-A58 (inferred); 0 in 2018 design'],
-    ['superNG', 'NG superheat to compressor suction', 'Nm³/h', 0, 8000, 10, 'Line 31 · from NG preheater, holds suction temperature (line 32)'],
+    ['superNG', 'NG superheat to compressor suction', 'Nm³/h', 0, 15000, 10, 'Line 31 · from NG preheater, holds suction temperature (line 32)'],
     ['Tps', 'Process gas leaving scrubber', '°C', 50, 78, 0.1, 'Line 2, sets saturation H₂O (drives K-factor)'],
     ['PscrOn', 'Set scrubber pressure directly', 'bool', 0, 1, 1, 'Off: furnace top pressure minus the scrubber pressure drop'],
     ['PscrSet', 'Scrubber pressure', 'barg', 0, 0.674, 0.001, 'Process gas and top gas fuel leave at this pressure; sets their saturation H₂O and the compressor suction'],
-    ['feedNG', 'NG to feed gas mixer', 'Nm³/h', 20000, 34000, 10, 'Line 16 · FC-A22 at MX-A55, HHRU product']]],
+    ['feedNG', 'NG to feed gas mixer', 'Nm³/h', 0, 60000, 10, 'Line 16 · FC-A22 at MX-A55, HHRU product']]],
   ['Reformer & combustion', [
     ['Tref', 'Reformed gas temperature', '°C', 900, 1000, 0.5, 'Line 9 · fuel trim via FC-B06 / PC-B08'],
     ['flueO2', 'Flue gas O₂ (wet)', 'vol %', 0.5, 4, 0.01, 'Combustion air FC-B07 / PC-B02'],
-    ['auxNG', 'Auxiliary burner NG', 'Nm³/h', 0, 3200, 10, 'Line 17, HHRU off-gas quality'],
+    ['auxNG', 'Auxiliary burner NG', 'Nm³/h', 0, 8000, 10, 'Line 17, HHRU off-gas quality'],
     ['auxAir', 'Auxiliary air', 'Nm³/h', 0, 50000, 100, 'Line 24 · CP-B20'],
     ['Tamb', 'Ambient air', '°C', 10, 50, 0.5, 'Blower discharge ≈ ambient + 14 °C (line 22 at 50 °C)']]],
   ['Desulfurization unit', [
@@ -1122,8 +1122,8 @@ const G = [
     ['hC5', 'HHRU off-gas C₅H₁₂', 'vol %', 0, 100, 0.01, 'Line 34/17/18/20: transition zone, auxiliary burners, top gas fuel trim'],
     ['hC6', 'HHRU off-gas C₆H₁₄', 'vol %', 0, 100, 0.01, 'Line 34/17/18/20: transition zone, auxiliary burners, top gas fuel trim']]],
   ['Bustle gas', [
-    ['enrichNG', 'Enrichment NG', 'Nm³/h', 0, 14200, 10, 'Line 19 · AV-A32 (AC-A32 on reformed gas)'],
-    ['o2', 'Oxygen injection', 'Nm³/h', 0, 4950, 5, 'Line 35 · PC-A34 (M5-119)'],
+    ['enrichNG', 'Enrichment NG', 'Nm³/h', 0, 30000, 10, 'Line 19 · AV-A32 (AC-A32 on reformed gas)'],
+    ['o2', 'Oxygen injection', 'Nm³/h', 0, 10000, 5, 'Line 35 · PC-A34 (M5-119)'],
     ['reheat', 'Reformed gas to reheat', 'Nm³/h', 0, 20000, 100, 'Line 37 · to the lower furnace, raises product temperature'],
     ['reheatT', 'Reheat gas temperature', '°C', 600, 1000, 5, 'Line 37 at furnace inlet']]],
   ['Furnace burden & ΔP', [
@@ -1190,7 +1190,10 @@ function syncCtl() {
 let tmr = null;
 function setVal(id, v) {
   const [, , , mn, mx] = META[id]; v = +v; if (!isFinite(v)) { $('w_' + id).classList.add('bad'); return; }
-  v = Math.min(mx, Math.max(mn, v)); if (v === inp[id]) { syncCtl(); return; }
+  const vc = Math.min(mx, Math.max(mn, v));
+  if (vc !== v) { $('n_' + id).value = vc.toFixed(DD(id)); $('w_' + id).classList.add('bad'); setTimeout(() => $('w_' + id).classList.remove('bad'), 1500);
+    setTimeout(() => { $('stat').textContent = `${META[id][1]} limited to ${fmt(mn, DD(id))}–${fmt(mx, DD(id))} ${META[id][2]}`; }, 60); }
+  v = vc; if (v === inp[id]) { syncCtl(); return; }
   hist.push(Object.assign({}, inp)); if (hist.length > 100) hist.shift();
   inp[id] = v; syncCtl(); clearTimeout(tmr); tmr = setTimeout(run, 20);
 }
