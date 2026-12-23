@@ -1471,7 +1471,7 @@ function sheet(r) {
   fl.push(lbl(290, 456, 'start', [`Bustle ${fmt(L['121'].nm3 / 1000, 1)}k`, `${fmt(K.Tb, 0)} °C · H₂/CO ${fmt(K.h2co, 2)}`, `${fmt(K.Pbo, 3)} barg`], 'bustle'));
   fl.push(lbl(435, 486, 'start', [`Enrich NG ${fmt(inp.enrichNG, 0)} · O₂ ${fmt(inp.o2, 0)}`], 'mx44'));
   fl.push(lbl(290, 522, 'start', [`Top gas fuel ${F(L['141'].nm3)}`, `${fmt(K.tgfLHV, 0)} kcal/Nm³ LHV`, K.flare > 1 ? `flare ${fmt(K.flare, 0)} Nm³/h` : ''], 'fuel'));
-  fl.push(lbl(510, 578, 'start', [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`], 'fuel'));
+  fl.push(lbl(510, 578, 'start', inp.ngFuelOn && Math.abs(K.ngFuel - inp.ngFuelSet) > 5 ? [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h`, `set ${fmt(inp.ngFuelSet, 0)}: not reachable`] : [`NG fuel ${fmt(K.ngFuel, 0)} Nm³/h${inp.ngFuelOn ? ' (set)' : ''}`], 'fuel'));
   fl.push(lbl(530, 300, 'end', [`air ${F(K.airMain)}`, `${fmt(K.Tair, 0)} °C`], 'blower'));
   fl.push(lbl(990, 512, 'middle', [`${fmt(K.Wblow / 1000, 2)} MW`], 'blower'));
   fl.push(lbl(892, 300, 'start', ['Dilution air', `${fmt(K.dil, 0)} Nm³/h`, K.dil > 0 ? `HR inlet ${fmt(K.Thr, 0)} °C` : ''], 'hru'));
@@ -1677,6 +1677,7 @@ function alarms(r) {
 // ---------- run ----------
 // discharge-rate target: scale gas flows (optional) and solve the oxide feed by secant iteration
 const SCALED = ['procGas', 'feedNG', 'superNG', 'enrichNG', 'o2', 'tzNG', 'czNG', 'reheat', 'h2Feed', 'h2Bustle'];
+const TREF_LO = 750, TREF_HI = 1050;
 function effective() {
   const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0;
   if (!fuelOn && !prodOn) return { eff: inp, note: '' };
@@ -1697,10 +1698,11 @@ function effective() {
   let okF = true, okP = true;
   for (let pass = 0; pass < (fuelOn && prodOn ? 2 : 1); pass++) {
     // NG fuel set: the reformed gas temperature is what the burners can reach with it
-    if (fuelOn) { const [, , , mn, mx] = META.Tref; okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, mn, mx, 2); }
+    // with NG fuel fixed the reformed gas temperature may leave its normal 900-1000 °C band (flagged below)
+    if (fuelOn) okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, TREF_LO, TREF_HI, 2);
     if (prodOn) { const [, , , mn, mx] = META.oxide; okP = secant('oxide', r => r.K.disch, inp.prodT, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1), 2, mn, mx, 0.005); }
   }
-  if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable within reformed gas ${META.Tref[3]}–${META.Tref[4]} °C`); }
+  if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h${eff.Tref < META.Tref[3] || eff.Tref > META.Tref[4] ? ` (outside the normal ${META.Tref[3]}–${META.Tref[4]} °C)` : ''}` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable even at reformed gas ${TREF_LO}–${TREF_HI} °C`); }
   if (prodOn) { inp.oxide = +eff.oxide.toFixed(2); notes.push(okP ? `oxide feed ${fmt(eff.oxide, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${META.oxide[3]}–${META.oxide[4]} t/h`); }
   return { eff, note: notes.join(' · ') };
 }
