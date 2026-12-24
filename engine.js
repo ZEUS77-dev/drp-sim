@@ -154,7 +154,7 @@
   };
 
   const DEFAULTS = {
-    prodT: 0, scaleGas: 0, cTarget: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
+    prodT: 0, scaleGas: 0, TbFix: 0, TbFixVal: 959, specMC: 0, Mspec: 93, Cspec: 1.8, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
@@ -365,19 +365,35 @@
       const lowerGas = add(bn, nTZ, nCZ, nBS, nRH); // reheat reformed gas (line 37) enters the lower furnace
       const hcC = n => { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; };
       const CbHC = hcC(bn) + hcC(nRH), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
-      const Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
-      const hcLeft = CbHC + CtzHC + CczHC - Cdep;
+      let Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
+      // product chemistry given: carbon is set; cracking is limited to what the kinetics give, the rest comes from CO/H2 (2CO -> C + CO2, CO + H2 -> C + H2O)
+      let CfromHC = Cdep, CfromCO = 0, CdepMod = Cdep;
+      if (I.specMC) {
+        const c = Math.min(Math.max(I.Cspec, 0), 10) / 100, Ms = Math.min(Math.max(I.Mspec, 0), 99.9) / 100;
+        const base = FeTot * Ms * 55.845 / 1000 + FeTot * (1 - Ms) * 71.85 / 1000 + mOx.G;
+        Cdep = c / (1 - c) * base * 1000 / 12.011;
+        CfromHC = Math.min(Cdep, CdepMod); CfromCO = Cdep - CfromHC;
+        const sc = CdepMod > 0 ? Cdep / CdepMod : 0; Cred *= sc; Ctz *= sc;
+      }
+      const hcLeft = CbHC + CtzHC + CczHC - CfromHC;
       const xiR = cal.phiRef * hcLeft;
       const CH4top = hcLeft - xiR;
       const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
       const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
       const fH2 = ((lowerGas.H2 || 0) + 2 * Cdep + 3 * xiR) / (red0 + 2 * Cdep + 4 * xiR);
-      const TbK = Tb + 273.15;
+      // bustle T dependency can be frozen: equilibrium, kinetics and reduction-zone T use a fixed value; the gas still brings its real enthalpy (top gas T absorbs it)
+      const TbF = I.TbFix ? I.TbFixVal : Tb;
+      const TbK = TbF + 273.15;
       const etaEq = fH2 * etaH2(TbK) + (1 - fH2) * etaCO(TbK);
       const Omax = etaEq * Rp - (ox0 - xiR);
       const rCap = Math.max(Omax, 0) / FeTot;
       const kin = cal.kMet * Math.exp(-cal.metE / 8.314 * (1 / TbK - 1 / (930 + 273.15))) * Math.pow(273.4 / I.oxide, 0.3);
       let M = cal.Minf * (1 - Math.exp(-kin * rCap)); M = Math.min(M, rCap, 0.999); M = Math.max(M, 0);
+      const Mkin = M;
+      if (I.specMC) {
+        M = Math.min(Math.max(I.Mspec, 0), 99.9) / 100;
+        if (M > rCap + 1e-4) warn.push({ lvl: 'alarm', msg: `Set metallization ${(100 * M).toFixed(1)} % is above what the bustle gas can reach at equilibrium (${(100 * Math.min(rCap, 1)).toFixed(1)} %): top gas would be past FeO/Fe equilibrium. More reductant, higher bustle T or lower production.` });
+      }
       const Oprod = FeTot * (1 - M);
       const Orem = Oox - Oprod;
       // top gas by element balance + shift equilibrium
@@ -392,10 +408,11 @@
       const aCO2 = (lo + hi) / 2;
       const topN = { CO: Cc - aCO2, CO2: aCO2, H2O: Otot - Cc - aCO2, H2: Hh2 - (Otot - Cc - aCO2), CH4: CH4top, N2: A.N / 2 };
       // product
-      const Trz = Tb - cal.dTrz;
+      const Trz = TbF - cal.dTrz;
       const mProd = { Fe: FeTot * M * 55.845 / 1000, FeO: Oprod * 71.85 / 1000, G: mOx.G, C: Cdep * 12.011 / 1000 };
       const mRZ = Object.assign({}, mProd, { C: Cred * 12.011 / 1000 });
-      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25) + Hsens(nRH, Trz) - Hsens(nRH, I.reheatT ?? I.Tref);
+      const fHCq = Cdep > 0 ? CfromHC / Cdep : 1;
+      const Qtz = Ctz * (74520 * fHCq - 150000 * (1 - fHCq)) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25) + Hsens(nRH, Trz) - Hsens(nRH, I.reheatT ?? I.Tref);
       const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
       // energy -> top gas T
       const Hin = Hstream(bn, Tb) + Hstream(nRH, I.reheatT ?? I.Tref) + Hstream(nTZ, I.tzT) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
@@ -513,7 +530,7 @@
 
       RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, PtopC, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
-        M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
+        M, Mp, Mkin, CfromHC, CfromCO, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TairIn, fBy, dilC02, dilC03, TngPre: e4.Tco, TblowA, ngPre, ejA,
         Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
         disch, bsgDust, hdri, toBriq, hbDust, fines, hbi, product, prodComp, condM3, makeup, solidsWater, quenchLoss,
@@ -592,7 +609,7 @@
     const ac = atoms(R.feed);
     const K = {
       product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
-      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Cprod: 100 * R.mProd.C / R.disch,
+      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Mkin: 100 * R.Mkin, Meq: 100 * Math.min(R.rCap, 1), CfromCO: 100 * R.CfromCO / Math.max(R.Cdep, 1e-9), Cprod: 100 * R.mProd.C / R.disch,
       Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
       quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
       bustleNm3t: tot(R.bn) * NM3 / prod,

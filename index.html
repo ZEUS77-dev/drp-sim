@@ -493,7 +493,7 @@ code{font-size:13px}
   };
 
   const DEFAULTS = {
-    prodT: 0, scaleGas: 0, cTarget: 0, // discharge-rate target (UI solves oxide feed) and gas scaling switch
+    prodT: 0, scaleGas: 0, TbFix: 0, TbFixVal: 959, specMC: 0, Mspec: 93, Cspec: 1.8, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
     procGas: 201000, recycle: 0, superNG: 5400, ngFuelOn: 0, ngFuelSet: 600, compEta: 72.1, motorEta: 97, PdOn: 0, PdSet: 2.055,
@@ -704,19 +704,35 @@ code{font-size:13px}
       const lowerGas = add(bn, nTZ, nCZ, nBS, nRH); // reheat reformed gas (line 37) enters the lower furnace
       const hcC = n => { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; };
       const CbHC = hcC(bn) + hcC(nRH), CtzHC = hcC(nTZ), CczHC = hcC(nCZ);
-      const Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
-      const hcLeft = CbHC + CtzHC + CczHC - Cdep;
+      let Cred = cal.cScale * cal.aB * CbHC, Ctz = cal.cScale * (cal.aTZ * CtzHC + cal.aCZ * CczHC), Cdep = Cred + Ctz;
+      // product chemistry given: carbon is set; cracking is limited to what the kinetics give, the rest comes from CO/H2 (2CO -> C + CO2, CO + H2 -> C + H2O)
+      let CfromHC = Cdep, CfromCO = 0, CdepMod = Cdep;
+      if (I.specMC) {
+        const c = Math.min(Math.max(I.Cspec, 0), 10) / 100, Ms = Math.min(Math.max(I.Mspec, 0), 99.9) / 100;
+        const base = FeTot * Ms * 55.845 / 1000 + FeTot * (1 - Ms) * 71.85 / 1000 + mOx.G;
+        Cdep = c / (1 - c) * base * 1000 / 12.011;
+        CfromHC = Math.min(Cdep, CdepMod); CfromCO = Cdep - CfromHC;
+        const sc = CdepMod > 0 ? Cdep / CdepMod : 0; Cred *= sc; Ctz *= sc;
+      }
+      const hcLeft = CbHC + CtzHC + CczHC - CfromHC;
       const xiR = cal.phiRef * hcLeft;
       const CH4top = hcLeft - xiR;
       const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
       const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
       const fH2 = ((lowerGas.H2 || 0) + 2 * Cdep + 3 * xiR) / (red0 + 2 * Cdep + 4 * xiR);
-      const TbK = Tb + 273.15;
+      // bustle T dependency can be frozen: equilibrium, kinetics and reduction-zone T use a fixed value; the gas still brings its real enthalpy (top gas T absorbs it)
+      const TbF = I.TbFix ? I.TbFixVal : Tb;
+      const TbK = TbF + 273.15;
       const etaEq = fH2 * etaH2(TbK) + (1 - fH2) * etaCO(TbK);
       const Omax = etaEq * Rp - (ox0 - xiR);
       const rCap = Math.max(Omax, 0) / FeTot;
       const kin = cal.kMet * Math.exp(-cal.metE / 8.314 * (1 / TbK - 1 / (930 + 273.15))) * Math.pow(273.4 / I.oxide, 0.3);
       let M = cal.Minf * (1 - Math.exp(-kin * rCap)); M = Math.min(M, rCap, 0.999); M = Math.max(M, 0);
+      const Mkin = M;
+      if (I.specMC) {
+        M = Math.min(Math.max(I.Mspec, 0), 99.9) / 100;
+        if (M > rCap + 1e-4) warn.push({ lvl: 'alarm', msg: `Set metallization ${(100 * M).toFixed(1)} % is above what the bustle gas can reach at equilibrium (${(100 * Math.min(rCap, 1)).toFixed(1)} %): top gas would be past FeO/Fe equilibrium. More reductant, higher bustle T or lower production.` });
+      }
       const Oprod = FeTot * (1 - M);
       const Orem = Oox - Oprod;
       // top gas by element balance + shift equilibrium
@@ -731,10 +747,11 @@ code{font-size:13px}
       const aCO2 = (lo + hi) / 2;
       const topN = { CO: Cc - aCO2, CO2: aCO2, H2O: Otot - Cc - aCO2, H2: Hh2 - (Otot - Cc - aCO2), CH4: CH4top, N2: A.N / 2 };
       // product
-      const Trz = Tb - cal.dTrz;
+      const Trz = TbF - cal.dTrz;
       const mProd = { Fe: FeTot * M * 55.845 / 1000, FeO: Oprod * 71.85 / 1000, G: mOx.G, C: Cdep * 12.011 / 1000 };
       const mRZ = Object.assign({}, mProd, { C: Cred * 12.011 / 1000 });
-      const Qtz = Ctz * (74520 + 0) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25) + Hsens(nRH, Trz) - Hsens(nRH, I.reheatT ?? I.Tref);
+      const fHCq = Cdep > 0 ? CfromHC / Cdep : 1;
+      const Qtz = Ctz * (74520 * fHCq - 150000 * (1 - fHCq)) + Hsens(add(nTZ), Trz) - Hsens(nTZ, I.tzT) + Hsens(nCZ, Trz) - Hsens(nCZ, 25) + Hsens(nRH, Trz) - Hsens(nRH, I.reheatT ?? I.Tref);
       const Tprod = Trz - Qtz / cpSol(mProd) - cal.lowLoss;
       // energy -> top gas T
       const Hin = Hstream(bn, Tb) + Hstream(nRH, I.reheatT ?? I.Tref) + Hstream(nTZ, I.tzT) + Hstream(nCZ, 25) + Hstream(nBS, 95) + Hstream(nUS, 42)
@@ -852,7 +869,7 @@ code{font-size:13px}
 
       RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, PtopC, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
-        M, Mp, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
+        M, Mp, Mkin, CfromHC, CfromCO, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TairIn, fBy, dilC02, dilC03, TngPre: e4.Tco, TblowA, ngPre, ejA,
         Qpw, TswOutPW, Tpc, TpwHot, pwFlow, Qmcw, Tmcws, Tmcwr, TswOutMCW, Wblow, Waux, Wej,
         disch, bsgDust, hdri, toBriq, hbDust, fines, hbi, product, prodComp, condM3, makeup, solidsWater, quenchLoss,
@@ -931,7 +948,7 @@ code{font-size:13px}
     const ac = atoms(R.feed);
     const K = {
       product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
-      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Cprod: 100 * R.mProd.C / R.disch,
+      Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Mkin: 100 * R.Mkin, Meq: 100 * Math.min(R.rCap, 1), CfromCO: 100 * R.CfromCO / Math.max(R.Cdep, 1e-9), Cprod: 100 * R.mProd.C / R.disch,
       Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
       quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
       bustleNm3t: tot(R.bn) * NM3 / prod,
@@ -1076,7 +1093,11 @@ const G = [
     ['moist', 'Pellet free moisture', 'wt %', 0, 6, 0.1, 'Evaporates in the upper furnace, leaves with top gas'],
     ['coat', 'Limestone coating', 'kg/t', 0, 10, 0.1, 'CaCO₃ calcines in the furnace: CO₂ to top gas, CaO to product'],
     ['oxLoss', 'Oxide loss to scrubber', '%', 0.5, 3, 0.01, 'Line 915'],
-    ['cTarget', 'Product carbon target', 'wt %', 0, 5, 0.01, '0 = off. Above 0: transition zone NG is solved to give this carbon in the furnace discharge'],
+    ['TbFix', 'Freeze bustle temperature effect', 'bool', 0, 1, 1, 'On: the furnace (metallization kinetics, equilibrium, reduction-zone and discharge temperature) uses the fixed temperature below instead of the calculated bustle temperature. The real bustle gas heat still enters and shows up in the top gas temperature'],
+    ['TbFixVal', 'Fixed bustle temperature for furnace', '°C', 850, 1100, 1, 'Used only when the bustle temperature effect is frozen'],
+    ['specMC', 'Product chemistry given', 'bool', 0, 1, 1, 'On: metallization and carbon are set; the furnace top gas follows from the element balance (chemistry) at the given gas flows'],
+    ['Mspec', 'Metallization (set)', '%', 80, 99.5, 0.01, 'Furnace discharge metallization, used when product chemistry is given'],
+    ['Cspec', 'Carbon (set)', 'wt %', 0, 5, 0.01, 'Furnace discharge carbon, used when product chemistry is given. Carbon beyond hydrocarbon cracking comes from CO/H2'],
     ['tzNG', 'Transition zone NG', 'Nm³/h', 0, 15000, 10, 'Line 20 · FV-A82-1…4 (M5-015), HHRU off-gas quality, injected cold'],
     ['tzT', 'Transition zone NG temperature', '°C', 5, 60, 0.5, 'Not preheated: bypasses the NG bundle'],
     ['czNG', 'Cooling zone NG', 'Nm³/h', 0, 400, 5, 'Rapid cooling NG (not in 2018 balance)'],
@@ -1220,8 +1241,11 @@ function syncCtl() {
   for (const id in META) { const el = $('n_' + id); if (el.type === 'checkbox') el.checked = !!inp[id]; else if (document.activeElement !== el) el.value = (+inp[id]).toFixed(DD(id)); $('w_' + id).classList.toggle('chg', chg(id)); $('w_' + id).classList.remove('bad'); }
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
-  { const co = inp.cTarget > 0; $('n_tzNG').disabled = co; $('d_tzNG').textContent = co ? `solved for ${fmt(inp.cTarget, 2)} % C` : `design ${fmt(DEF.tzNG, DD('tzNG'))}`;
-    $('d_cTarget').textContent = co ? 'on · transition zone NG follows' : `off · now ${last ? fmt(last.K.Cprod, 2) : '–'} % C`; }
+  { const tf = !!inp.TbFix; $('n_TbFixVal').disabled = !tf; $('d_TbFix').textContent = tf ? `on · furnace uses ${fmt(inp.TbFixVal, 0)} °C` : `off · furnace follows bustle ${last ? fmt(last.K.Tb, 0) : '–'} °C`; }
+  { const sp = !!inp.specMC; $('n_Mspec').disabled = !sp; $('n_Cspec').disabled = !sp;
+    $('d_specMC').textContent = sp ? 'on · top gas by element balance' : `off · kinetics give ${last ? fmt(last.K.Mfurn, 2) : '–'} % M, ${last ? fmt(last.K.Cprod, 2) : '–'} % C`;
+    $('d_Mspec').textContent = sp && last ? `kinetics alone ${fmt(last.K.Mkin, 1)} % · equilibrium limit ${fmt(last.K.Meq, 1)} %` : `design ${fmt(DEF.Mspec, 2)}`;
+    $('d_Cspec').textContent = sp && last ? `${fmt(100 - last.K.CfromCO, 0)} % from cracking · ${fmt(last.K.CfromCO, 0)} % from CO/H₂` : `design ${fmt(DEF.Cspec, 2)}`; }
   { const po = !!inp.PboOn; $('n_Ptop').disabled = po; $('n_PboSet').disabled = !po; $('n_PtopMeas').disabled = !po; $('n_ergF').disabled = po && inp.PtopMeas > 0;
     $('d_ergF').textContent = po && inp.PtopMeas > 0 ? `fitted to measured top pressure` : `design 1`;
     if (last) { $('d_Ptop').textContent = po ? `calculated ${fmt(last.K.Ptop, 3)} barg (furnace ΔP ${fmt(last.K.dPmbar, 0)} mbar)` : `design ${fmt(DEF.Ptop, 3)}`;
@@ -1344,11 +1368,11 @@ function showCopyBox(data, primary) {
 // ---------- inputs open from the flowsheet: click equipment or a stream label ----------
 const HOT = {
   charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
-  furnace: ['Reduction furnace RF-A01', ['Ptop', 'PboOn', 'PboSet', 'PtopMeas', 'ergF', 'upperSeal', 'prodT', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
+  furnace: ['Reduction furnace RF-A01', ['prodT', 'specMC', 'Mspec', 'Cspec', 'TbFix', 'TbFixVal', 'Ptop', 'PboOn', 'PboSet', 'PtopMeas', 'ergF', 'upperSeal', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
   dp: ['Furnace burden & ΔP', ['PboOn', 'PboSet', 'PtopMeas', 'ergF', 'Ptop', 'epsOx', 'epsProd', 'dOx', 'dProd', 'phi', 'bdOx', 'bdProd', 'rzH', 'rzD', 'dPortA', 'dPortB']],
-  bustle: ['Bustle gas & ports', ['PboOn', 'PboSet', 'enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'dPortA', 'dPortB'], [94, 250, 102, 34]],
-  tz: ['Transition zone', ['cTarget', 'tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
-  cone: ['Lower cone & discharge', ['prodT', 'scaleGas', 'cTarget', 'czNG', 'botSeal'], [90, 346, 110, 216]],
+  bustle: ['Bustle gas & ports', ['TbFix', 'TbFixVal', 'PboOn', 'PboSet', 'enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'dPortA', 'dPortB'], [94, 250, 102, 34]],
+  tz: ['Transition zone', ['specMC', 'Mspec', 'Cspec', 'tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
+  cone: ['Lower cone & discharge', ['specMC', 'Mspec', 'Cspec', 'prodT', 'scaleGas', 'czNG', 'botSeal'], [90, 346, 110, 216]],
   scrub: ['Top gas scrubber SR-A45', ['procGas', 'Tps', 'PscrOn', 'PscrSet', 'oxLoss', 'TpcOn', 'TpcSet', 'Tsw', 'swPW', 'swMCW'], [296, 52, 78, 175]],
   comp: ['Process gas compressors CP-A57 + CP-A58 (in series)', ['procGas', 'recycle', 'superNG', 'PdOn', 'PdSet', 'compEta', 'motorEta'], [446, 63, 80, 54]],
   ngproc: ['Process NG (HHRU product) to MX-A55', ['feedNG', 'sulfur', 'pCH4','pC2','pC3','pC4','pC5','pC6','pCO2','pN2']],
@@ -1749,8 +1773,8 @@ function alarms(r) {
 const SCALED = ['procGas', 'feedNG', 'superNG', 'enrichNG', 'o2', 'tzNG', 'czNG', 'reheat', 'h2Feed', 'h2Bustle'];
 const TREF_LO = 750, TREF_HI = 1050;
 function effective() {
-  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0, dpFit = !!inp.PboOn && inp.PtopMeas > 0, cOn = inp.cTarget > 0;
-  if (!fuelOn && !prodOn && !dpFit && !cOn) return { eff: inp, note: '' };
+  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0, dpFit = !!inp.PboOn && inp.PtopMeas > 0;
+  if (!fuelOn && !prodOn && !dpFit) return { eff: inp, note: '' };
   const eff = Object.assign({}, inp), f = prodOn ? inp.prodT / DDISCH : 1, notes = [];
   if (prodOn && inp.scaleGas) for (const k of SCALED) if (k in eff) eff[k] = inp[k] * f;
   const secant = (key, get, tgt, x0, step, mn, mx, tol) => {
@@ -1766,10 +1790,8 @@ function effective() {
     eff[key] = x1; return Math.abs(f1) <= tol * 10;
   };
   let okF = true, okP = true;
-  let okD = true, okC = true;
-  for (let pass = 0; pass < ((fuelOn ? 1 : 0) + (prodOn ? 1 : 0) + (dpFit ? 1 : 0) + (cOn ? 1 : 0) > 1 ? 2 : 1); pass++) {
-    // carbon target: transition zone NG is the handle
-    if (cOn) { const [, , , mn, mx] = META.tzNG; okC = secant('tzNG', r => r.K.Cprod, inp.cTarget, eff.tzNG, 200, mn, mx, 0.002); }
+  let okD = true;
+  for (let pass = 0; pass < ((fuelOn ? 1 : 0) + (prodOn ? 1 : 0) + (dpFit ? 1 : 0) > 1 ? 2 : 1); pass++) {
     // measured top pressure with bustle inlet pressure set: solve the furnace bed dP factor
     if (dpFit) okD = secant('ergF', r => r.K.Ptop, inp.PtopMeas, eff.ergF || 1, 0.02, 0.2, 3, 0.0005);
     // NG fuel set: the reformed gas temperature is what the burners can reach with it
@@ -1777,7 +1799,6 @@ function effective() {
     if (fuelOn) okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, TREF_LO, TREF_HI, 2);
     if (prodOn) { const [, , , mn, mx] = META.oxide; okP = secant('oxide', r => r.K.disch, inp.prodT, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1), 2, mn, mx, 0.005); }
   }
-  if (cOn) { inp.tzNG = Math.round(eff.tzNG); notes.push(okC ? `transition zone NG ${fmt(eff.tzNG)} Nm³/h for ${fmt(inp.cTarget, 2)} % C` : `${fmt(inp.cTarget, 2)} % C not reachable with transition zone NG ${META.tzNG[3]}–${META.tzNG[4]} Nm³/h`); }
   if (dpFit) { inp.ergF = +eff.ergF.toFixed(4); notes.push(okD ? `bed ΔP factor ${fmt(eff.ergF, 3)} for top ${fmt(inp.PtopMeas, 3)} barg` : `top ${fmt(inp.PtopMeas, 3)} barg not reachable with bed ΔP factor 0.2–3`); }
   if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h${eff.Tref < META.Tref[3] || eff.Tref > META.Tref[4] ? ` (outside the normal ${META.Tref[3]}–${META.Tref[4]} °C)` : ''}` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable even at reformed gas ${TREF_LO}–${TREF_HI} °C`); }
   if (prodOn) { inp.oxide = +eff.oxide.toFixed(2); notes.push(okP ? `oxide feed ${fmt(eff.oxide, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${META.oxide[3]}–${META.oxide[4]} t/h`); }
