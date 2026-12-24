@@ -154,6 +154,7 @@
   };
 
   const DEFAULTS = {
+    blendOn: 0, sToProd: 50, bMix1: 100, bFe1: 67.23, bSi1: 2.00, bAl1: 0.50, bP1: 0.06, bS1: 0.01, bCa1: 2.00, bMg1: 0.50, bMix2: 0, bFe2: 67.23, bSi2: 2.00, bAl2: 0.50, bP2: 0.06, bS2: 0.01, bCa2: 2.00, bMg2: 0.50, bMix3: 0, bFe3: 67.23, bSi3: 2.00, bAl3: 0.50, bP3: 0.06, bS3: 0.01, bCa3: 2.00, bMg3: 0.50, bMix4: 0, bFe4: 67.23, bSi4: 2.00, bAl4: 0.50, bP4: 0.06, bS4: 0.01, bCa4: 2.00, bMg4: 0.50, bMix5: 0, bFe5: 67.23, bSi5: 2.00, bAl5: 0.50, bP5: 0.06, bS5: 0.01, bCa5: 2.00, bMg5: 0.50, insitu: 33.23, CH4meas: 0, CO2meas: 0,
     prodT: 0, scaleGas: 0, TbFix: 0, TbFixVal: 959, specMC: 0, Mspec: 93, Cspec: 1.8, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
@@ -259,6 +260,22 @@
     const warn = [];
 
     // --- solids feed ---
+    // oxide feed blend: up to 5 pellet sources, chemistry on dry as-charged basis (LOI inside the 100 %). T.Fe sets Fe2O3; gangue is the balance
+    let blend = null;
+    if (I.blendOn) {
+      const b = { Fe: 0, Si: 0, Al: 0, P: 0, S: 0, Ca: 0, Mg: 0 }; let sw = 0;
+      for (let i = 1; i <= 5; i++) { const w = Math.max(+I['bMix' + i] || 0, 0); if (!w) continue; sw += w; for (const k in b) b[k] += w * (+I['b' + k + i] || 0); }
+      if (sw > 0) {
+        for (const k in b) b[k] /= sw;
+        const fe2 = (b.Fe - I.feoOx * 55.845 / 71.844) * 159.69 / 111.69;
+        const gD = 100 - I.loi - I.feoOx - fe2;
+        I.gangue = Math.max(0.2, gD);
+        blend = Object.assign(b, { mix: sw, gangue: gD, others: gD - (b.Si + b.Al + b.P + b.S + b.Ca + b.Mg) });
+        if (Math.abs(sw - 100) > 0.05) warn.push({ lvl: 'warn', msg: `Feed blend mix adds to ${sw.toFixed(1)} %, normalised to 100 %.` });
+        if (gD < 0.2) warn.push({ lvl: 'alarm', msg: `Blended T.Fe ${b.Fe.toFixed(2)} % leaves no room for gangue (Fe₂O₃ + FeO + LOI > 100 %). Check the pellet analyses.` });
+        else if (blend.others < -0.05) warn.push({ lvl: 'warn', msg: `Feed analysis does not close: listed gangue (${(gD - blend.others).toFixed(2)} %) is more than the balance left by T.Fe (${gD.toFixed(2)} %). T.Fe is used for the iron; "others" shows ${blend.others.toFixed(2)} %.` });
+      } else warn.push({ lvl: 'alarm', msg: 'Feed blend is on but all mix % are zero; using the oxide gangue input.' });
+    }
     const fe2o3Ox = 100 - I.feoOx - I.gangue - I.loi;
     const lossT = I.oxide * I.oxLoss / 100;
     const dryOx = I.oxide * (1 - I.loi / 100) - lossT;
@@ -376,7 +393,7 @@
         const sc = CdepMod > 0 ? Cdep / CdepMod : 0; Cred *= sc; Ctz *= sc;
       }
       const hcLeft = CbHC + CtzHC + CczHC - CfromHC;
-      const xiR = cal.phiRef * hcLeft;
+      const xiR = (I.insitu != null ? Math.min(Math.max(I.insitu, 0), 99) / 100 : cal.phiRef) * hcLeft;
       const CH4top = hcLeft - xiR;
       const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
       const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
@@ -543,6 +560,7 @@
     }
     RES.top = top;
     RES.warn = warn;
+    Object.assign(RES, { blend, dryOx, dryBasis, coatKmol, fe2o3Ox });
     return post(RES, D);
   }
 
@@ -558,7 +576,7 @@
   }
   function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
   function post(R, D) {
-    const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
+    const I = R.I, blend = R.blend, dryOx = R.dryOx, dryBasis = R.dryBasis, coatKmol = R.coatKmol, fe2o3Ox = R.fe2o3Ox, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
     const L = {};
     L['101'] = g(R.top.n, R.top.T, R.PtopC);
     L['102'] = g(R.proc, I.Tps, R.Pscr);
@@ -609,6 +627,9 @@
     const ac = atoms(R.feed);
     const K = {
       product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
+      topCO2dry: (() => { const n = R.top.n, t = tot(n) - (n.H2O || 0); return 100 * (n.CO2 || 0) / t; })(),
+      topCH4dry: (() => { const n = R.top.n, t = tot(n) - (n.H2O || 0); return 100 * (n.CH4 || 0) / t; })(),
+      insituPct: I.insitu, blend, gangueOx: I.gangue,
       Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Mkin: 100 * R.Mkin, Meq: 100 * Math.min(R.rCap, 1), CfromCO: 100 * R.CfromCO / Math.max(R.Cdep, 1e-9), Cprod: 100 * R.mProd.C / R.disch,
       Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
       quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
@@ -656,9 +677,17 @@
       co2t: ((R.stack.CO2 || 0) + atoms(scale(R.tgf, 1 - R.beta)).C) * 44.01 / 1000 / prod
     };
     const S = {
-      '914': { t: I.oxide, T: 25 }, '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
+      '914': Object.assign({ t: I.oxide, T: 25, Gt: I.gangue, FeT: fe2o3Ox * 111.69 / 159.69 + I.feoOx * 55.845 / 71.844, FeO: I.feoOx },
+        blend ? { SiO2: blend.Si, Al2O3: blend.Al, CaO: blend.Ca, MgO: blend.Mg, P: blend.P, S: blend.S, Oth: blend.others, B2: blend.Ca / Math.max(blend.Si, 1e-9) } : {}), '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
       '933': { t: R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C, T: R.Trz, M: 100 * R.M, C: 100 * R.mRZ.C / (R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C) },
-      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M)),
+      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M), (() => {
+        const o = { Gt: 100 * R.mProd.G / R.disch };
+        if (!blend) return o;
+        const f = dryOx / dryBasis, cao = coatKmol * 56.077 / 1000;
+        const m = { SiO2: f * blend.Si, Al2O3: f * blend.Al, CaO: f * blend.Ca + cao, MgO: f * blend.Mg, P: f * blend.P, S: f * blend.S * (I.sToProd ?? 50) / 100 };
+        let s = 0; for (const k in m) { s += m[k]; o[k] = 100 * m[k] / R.disch; }
+        o.Oth = 100 * (R.mProd.G - s) / R.disch; o.B2 = m.CaO / Math.max(m.SiO2, 1e-9);
+        return o; })()),
       '951': { t: R.hbDust, T: R.Tprod }, '952': Object.assign({ t: R.hbi, T: 100 }, R.prodComp(R.Mp)),
       '953': { t: R.bsgDust, T: R.Tprod }, '955': { t: R.fines, T: 70 },
       '956': Object.assign({ t: R.hdri, T: R.Tprod - 30 }, R.prodComp(R.Mp))
@@ -691,6 +720,7 @@
     chk(R.xNG > 10000, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 10,000 (line 18).`);
     chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare — reformer heat demand below top-gas fuel supply.`);
     chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds 60,000 Nm³/h.');
+    if (I.CO2meas > 0) chk(Math.abs(K.topCO2dry - I.CO2meas) > 1, 'warn', `Top gas CO₂ model ${K.topCO2dry.toFixed(2)} % dry vs measured ${I.CO2meas.toFixed(2)} %: check feed chemistry, metallization, carbon or gas flows.`);
     chk(K.Mprod < 92, 'warn', `Metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);

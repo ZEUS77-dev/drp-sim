@@ -89,6 +89,11 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #pop .ph button{min-height:28px;padding:0 8px;font-size:13px}#popx{font-size:18px!important;line-height:1}
 #popb{overflow-y:auto;padding:4px 0 8px}
 #popb .f{padding-left:12px}
+#pop.wide{width:min(560px,calc(100vw - 24px))}
+#bgrid{padding:2px 12px 8px;font-size:12px}#bgrid.off{opacity:.45}
+#bgrid table{border-collapse:collapse;width:100%}#bgrid th{font-weight:500;text-align:left;color:var(--mut,#666);padding:2px 3px;white-space:nowrap}
+#bgrid td{padding:1px 2px}#bgrid td input{width:100%;min-width:0;box-sizing:border-box;font-size:12px;padding:3px 4px;text-align:right}
+#bgrid #bgmix{text-align:right;padding-right:6px}#bgrid .bgs{margin-top:6px}#bgrid .bgs td{text-align:right;padding:2px 3px}#bgrid p{margin:4px 0 0;color:var(--mut,#666);font-size:11px}
 #fs svg{width:100%;height:auto;display:block;max-height:calc(100vh - 170px);margin:0 auto}
 svg text{font-family:Inter,sans-serif;fill:var(--ink)}
 svg .u{fill:var(--bg);stroke:var(--steel);stroke-width:1.4}
@@ -493,6 +498,7 @@ code{font-size:13px}
   };
 
   const DEFAULTS = {
+    blendOn: 0, sToProd: 50, bMix1: 100, bFe1: 67.23, bSi1: 2.00, bAl1: 0.50, bP1: 0.06, bS1: 0.01, bCa1: 2.00, bMg1: 0.50, bMix2: 0, bFe2: 67.23, bSi2: 2.00, bAl2: 0.50, bP2: 0.06, bS2: 0.01, bCa2: 2.00, bMg2: 0.50, bMix3: 0, bFe3: 67.23, bSi3: 2.00, bAl3: 0.50, bP3: 0.06, bS3: 0.01, bCa3: 2.00, bMg3: 0.50, bMix4: 0, bFe4: 67.23, bSi4: 2.00, bAl4: 0.50, bP4: 0.06, bS4: 0.01, bCa4: 2.00, bMg4: 0.50, bMix5: 0, bFe5: 67.23, bSi5: 2.00, bAl5: 0.50, bP5: 0.06, bS5: 0.01, bCa5: 2.00, bMg5: 0.50, insitu: 33.23, CH4meas: 0, CO2meas: 0,
     prodT: 0, scaleGas: 0, TbFix: 0, TbFixVal: 959, specMC: 0, Mspec: 93, Cspec: 1.8, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
     tzNG: 5400, czNG: 0, upperSeal: 681, botSeal: 0,
@@ -598,6 +604,22 @@ code{font-size:13px}
     const warn = [];
 
     // --- solids feed ---
+    // oxide feed blend: up to 5 pellet sources, chemistry on dry as-charged basis (LOI inside the 100 %). T.Fe sets Fe2O3; gangue is the balance
+    let blend = null;
+    if (I.blendOn) {
+      const b = { Fe: 0, Si: 0, Al: 0, P: 0, S: 0, Ca: 0, Mg: 0 }; let sw = 0;
+      for (let i = 1; i <= 5; i++) { const w = Math.max(+I['bMix' + i] || 0, 0); if (!w) continue; sw += w; for (const k in b) b[k] += w * (+I['b' + k + i] || 0); }
+      if (sw > 0) {
+        for (const k in b) b[k] /= sw;
+        const fe2 = (b.Fe - I.feoOx * 55.845 / 71.844) * 159.69 / 111.69;
+        const gD = 100 - I.loi - I.feoOx - fe2;
+        I.gangue = Math.max(0.2, gD);
+        blend = Object.assign(b, { mix: sw, gangue: gD, others: gD - (b.Si + b.Al + b.P + b.S + b.Ca + b.Mg) });
+        if (Math.abs(sw - 100) > 0.05) warn.push({ lvl: 'warn', msg: `Feed blend mix adds to ${sw.toFixed(1)} %, normalised to 100 %.` });
+        if (gD < 0.2) warn.push({ lvl: 'alarm', msg: `Blended T.Fe ${b.Fe.toFixed(2)} % leaves no room for gangue (Fe₂O₃ + FeO + LOI > 100 %). Check the pellet analyses.` });
+        else if (blend.others < -0.05) warn.push({ lvl: 'warn', msg: `Feed analysis does not close: listed gangue (${(gD - blend.others).toFixed(2)} %) is more than the balance left by T.Fe (${gD.toFixed(2)} %). T.Fe is used for the iron; "others" shows ${blend.others.toFixed(2)} %.` });
+      } else warn.push({ lvl: 'alarm', msg: 'Feed blend is on but all mix % are zero; using the oxide gangue input.' });
+    }
     const fe2o3Ox = 100 - I.feoOx - I.gangue - I.loi;
     const lossT = I.oxide * I.oxLoss / 100;
     const dryOx = I.oxide * (1 - I.loi / 100) - lossT;
@@ -715,7 +737,7 @@ code{font-size:13px}
         const sc = CdepMod > 0 ? Cdep / CdepMod : 0; Cred *= sc; Ctz *= sc;
       }
       const hcLeft = CbHC + CtzHC + CczHC - CfromHC;
-      const xiR = cal.phiRef * hcLeft;
+      const xiR = (I.insitu != null ? Math.min(Math.max(I.insitu, 0), 99) / 100 : cal.phiRef) * hcLeft;
       const CH4top = hcLeft - xiR;
       const red0 = (lowerGas.H2 || 0) + (lowerGas.CO || 0), ox0 = (lowerGas.H2O || 0) + (lowerGas.CO2 || 0);
       const Rp = red0 + ox0 + 2 * Cdep + 3 * xiR;
@@ -882,6 +904,7 @@ code{font-size:13px}
     }
     RES.top = top;
     RES.warn = warn;
+    Object.assign(RES, { blend, dryOx, dryBasis, coatKmol, fe2o3Ox });
     return post(RES, D);
   }
 
@@ -897,7 +920,7 @@ code{font-size:13px}
   }
   function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
   function post(R, D) {
-    const I = R.I, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
+    const I = R.I, blend = R.blend, dryOx = R.dryOx, dryBasis = R.dryBasis, coatKmol = R.coatKmol, fe2o3Ox = R.fe2o3Ox, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
     const L = {};
     L['101'] = g(R.top.n, R.top.T, R.PtopC);
     L['102'] = g(R.proc, I.Tps, R.Pscr);
@@ -948,6 +971,9 @@ code{font-size:13px}
     const ac = atoms(R.feed);
     const K = {
       product: prod, hdri: R.hdri, hbi: R.hbi, disch: R.disch,
+      topCO2dry: (() => { const n = R.top.n, t = tot(n) - (n.H2O || 0); return 100 * (n.CO2 || 0) / t; })(),
+      topCH4dry: (() => { const n = R.top.n, t = tot(n) - (n.H2O || 0); return 100 * (n.CH4 || 0) / t; })(),
+      insituPct: I.insitu, blend, gangueOx: I.gangue,
       Mfurn: 100 * R.M, Mprod: 100 * R.Mp, Mkin: 100 * R.Mkin, Meq: 100 * Math.min(R.rCap, 1), CfromCO: 100 * R.CfromCO / Math.max(R.Cdep, 1e-9), Cprod: 100 * R.mProd.C / R.disch,
       Tprod: R.Tprod, Ttop: R.top.T, Tb: R.Tb, Tref: I.Tref, Tflue: R.Tflue, Thr: R.Thr, TflueOut: R.TflueOut, Tstack: R.Tstack,
       quality: (bn.H2 + bn.CO) / (bn.H2O + bn.CO2), h2co: bn.H2 / bn.CO, bustleCH4: bn.CH4,
@@ -995,9 +1021,17 @@ code{font-size:13px}
       co2t: ((R.stack.CO2 || 0) + atoms(scale(R.tgf, 1 - R.beta)).C) * 44.01 / 1000 / prod
     };
     const S = {
-      '914': { t: I.oxide, T: 25 }, '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
+      '914': Object.assign({ t: I.oxide, T: 25, Gt: I.gangue, FeT: fe2o3Ox * 111.69 / 159.69 + I.feoOx * 55.845 / 71.844, FeO: I.feoOx },
+        blend ? { SiO2: blend.Si, Al2O3: blend.Al, CaO: blend.Ca, MgO: blend.Mg, P: blend.P, S: blend.S, Oth: blend.others, B2: blend.Ca / Math.max(blend.Si, 1e-9) } : {}), '915': { t: R.lossT, T: R.top.T }, '931': { t: K.oxideNet, T: R.top.T },
       '933': { t: R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C, T: R.Trz, M: 100 * R.M, C: 100 * R.mRZ.C / (R.mRZ.Fe + R.mRZ.FeO + R.mRZ.G + R.mRZ.C) },
-      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M)),
+      '950': Object.assign({ t: R.disch, T: R.Tprod }, R.prodComp(R.M), (() => {
+        const o = { Gt: 100 * R.mProd.G / R.disch };
+        if (!blend) return o;
+        const f = dryOx / dryBasis, cao = coatKmol * 56.077 / 1000;
+        const m = { SiO2: f * blend.Si, Al2O3: f * blend.Al, CaO: f * blend.Ca + cao, MgO: f * blend.Mg, P: f * blend.P, S: f * blend.S * (I.sToProd ?? 50) / 100 };
+        let s = 0; for (const k in m) { s += m[k]; o[k] = 100 * m[k] / R.disch; }
+        o.Oth = 100 * (R.mProd.G - s) / R.disch; o.B2 = m.CaO / Math.max(m.SiO2, 1e-9);
+        return o; })()),
       '951': { t: R.hbDust, T: R.Tprod }, '952': Object.assign({ t: R.hbi, T: 100 }, R.prodComp(R.Mp)),
       '953': { t: R.bsgDust, T: R.Tprod }, '955': { t: R.fines, T: 70 },
       '956': Object.assign({ t: R.hdri, T: R.Tprod - 30 }, R.prodComp(R.Mp))
@@ -1030,6 +1064,7 @@ code{font-size:13px}
     chk(R.xNG > 10000, 'alarm', `NG to top gas fuel ${R.xNG.toFixed(0)} Nm³/h exceeds max 10,000 (line 18).`);
     chk(K.flare > 1, 'warn', `Surplus top gas fuel ${K.flare.toFixed(0)} Nm³/h to flare — reformer heat demand below top-gas fuel supply.`);
     chk(K.flare > 60000, 'alarm', 'Top gas to flare exceeds 60,000 Nm³/h.');
+    if (I.CO2meas > 0) chk(Math.abs(K.topCO2dry - I.CO2meas) > 1, 'warn', `Top gas CO₂ model ${K.topCO2dry.toFixed(2)} % dry vs measured ${I.CO2meas.toFixed(2)} %: check feed chemistry, metallization, carbon or gas flows.`);
     chk(K.Mprod < 92, 'warn', `Metallization ${K.Mprod.toFixed(1)} % below 92 %.`);
     chk(K.Cprod < 1.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % low (<1.0 %): raise transition-zone NG or bustle CH4.`);
     chk(K.Cprod > 3.0, 'warn', `Product carbon ${K.Cprod.toFixed(2)} % high (>3.0 %).`);
@@ -1108,6 +1143,55 @@ const G = [
     ['PboSet', 'Bustle gas inlet pressure', 'barg', 0.8, 2.6, 0.001, 'PI-A45, bustle gas into the furnace ports'],
     ['PtopMeas', 'Measured top pressure (fits bed ΔP factor)', 'barg', 0, 1, 0.001, '0 = off. With the bustle inlet pressure set, the furnace bed ΔP factor is solved so the calculated top pressure equals this'],
     ['ergF', 'Furnace bed ΔP factor', '–', 0.2, 3, 0.0001, 'Multiplies the Ergun bed ΔP of the 2018 fit. Below 1 = more open burden than design; above 1 = fines, degradation']]],
+  ['Oxide feed blend', [
+    ['blendOn', 'Oxide quality from feed blend', 'bool', 0, 1, 1, 'On: oxide T.Fe and gangue come from the pellet source analyses and mix below. T.Fe sets Fe₂O₃ (with the oxide FeO); gangue is the balance after LOI'],
+    ['sToProd', 'Sulphur retained in product', '%', 0, 100, 1, 'Share of feed sulphur that stays in the DRI'],
+    ['bMix1', 'Source 1 mix', '%', 0, 100, 0.1, 'Share of pellet source 1 in the feed'],
+    ['bFe1', 'Source 1 T.Fe', 'wt %', 40, 72, 0.01, 'Dry as-charged analysis (LOI inside the 100 %)'],
+    ['bSi1', 'Source 1 SiO₂', 'wt %', 0, 10, 0.01, ''],
+    ['bAl1', 'Source 1 Al₂O₃', 'wt %', 0, 5, 0.01, ''],
+    ['bP1', 'Source 1 phosphorus', 'wt %', 0, 1, 0.001, ''],
+    ['bS1', 'Source 1 sulphur', 'wt %', 0, 0.5, 0.001, ''],
+    ['bCa1', 'Source 1 CaO', 'wt %', 0, 10, 0.01, ''],
+    ['bMg1', 'Source 1 MgO', 'wt %', 0, 5, 0.01, ''],
+    ['bMix2', 'Source 2 mix', '%', 0, 100, 0.1, 'Share of pellet source 2 in the feed'],
+    ['bFe2', 'Source 2 T.Fe', 'wt %', 40, 72, 0.01, 'Dry as-charged analysis (LOI inside the 100 %)'],
+    ['bSi2', 'Source 2 SiO₂', 'wt %', 0, 10, 0.01, ''],
+    ['bAl2', 'Source 2 Al₂O₃', 'wt %', 0, 5, 0.01, ''],
+    ['bP2', 'Source 2 phosphorus', 'wt %', 0, 1, 0.001, ''],
+    ['bS2', 'Source 2 sulphur', 'wt %', 0, 0.5, 0.001, ''],
+    ['bCa2', 'Source 2 CaO', 'wt %', 0, 10, 0.01, ''],
+    ['bMg2', 'Source 2 MgO', 'wt %', 0, 5, 0.01, ''],
+    ['bMix3', 'Source 3 mix', '%', 0, 100, 0.1, 'Share of pellet source 3 in the feed'],
+    ['bFe3', 'Source 3 T.Fe', 'wt %', 40, 72, 0.01, 'Dry as-charged analysis (LOI inside the 100 %)'],
+    ['bSi3', 'Source 3 SiO₂', 'wt %', 0, 10, 0.01, ''],
+    ['bAl3', 'Source 3 Al₂O₃', 'wt %', 0, 5, 0.01, ''],
+    ['bP3', 'Source 3 phosphorus', 'wt %', 0, 1, 0.001, ''],
+    ['bS3', 'Source 3 sulphur', 'wt %', 0, 0.5, 0.001, ''],
+    ['bCa3', 'Source 3 CaO', 'wt %', 0, 10, 0.01, ''],
+    ['bMg3', 'Source 3 MgO', 'wt %', 0, 5, 0.01, ''],
+    ['bMix4', 'Source 4 mix', '%', 0, 100, 0.1, 'Share of pellet source 4 in the feed'],
+    ['bFe4', 'Source 4 T.Fe', 'wt %', 40, 72, 0.01, 'Dry as-charged analysis (LOI inside the 100 %)'],
+    ['bSi4', 'Source 4 SiO₂', 'wt %', 0, 10, 0.01, ''],
+    ['bAl4', 'Source 4 Al₂O₃', 'wt %', 0, 5, 0.01, ''],
+    ['bP4', 'Source 4 phosphorus', 'wt %', 0, 1, 0.001, ''],
+    ['bS4', 'Source 4 sulphur', 'wt %', 0, 0.5, 0.001, ''],
+    ['bCa4', 'Source 4 CaO', 'wt %', 0, 10, 0.01, ''],
+    ['bMg4', 'Source 4 MgO', 'wt %', 0, 5, 0.01, ''],
+    ['bMix5', 'Source 5 mix', '%', 0, 100, 0.1, 'Share of pellet source 5 in the feed'],
+    ['bFe5', 'Source 5 T.Fe', 'wt %', 40, 72, 0.01, 'Dry as-charged analysis (LOI inside the 100 %)'],
+    ['bSi5', 'Source 5 SiO₂', 'wt %', 0, 10, 0.01, ''],
+    ['bAl5', 'Source 5 Al₂O₃', 'wt %', 0, 5, 0.01, ''],
+    ['bP5', 'Source 5 phosphorus', 'wt %', 0, 1, 0.001, ''],
+    ['bS5', 'Source 5 sulphur', 'wt %', 0, 0.5, 0.001, ''],
+    ['bCa5', 'Source 5 CaO', 'wt %', 0, 10, 0.01, ''],
+    ['bMg5', 'Source 5 MgO', 'wt %', 0, 5, 0.01, ''],
+  ]],
+  ['Top gas analysis check', [
+    ['CO2meas', 'Measured top gas CO₂ (dry)', '%', 0, 30, 0.01, '0 = off. Analyser value; model prediction and difference shown'],
+    ['CH4meas', 'Measured top gas CH₄ (dry)', '%', 0, 15, 0.01, '0 = off. Above 0: in-situ reforming in the furnace is fitted to give this CH₄'],
+    ['insitu', 'In-situ reforming in furnace', '%', 0, 95, 0.01, 'Share of the CH₄ left after carbon formation that reforms in the furnace (2018 fit 33.23 %)'],
+  ]],
   ['Process gas loop', [
     ['procGas', 'Process gas from scrubber', 'Nm³/h', 150000, 245000, 100, 'Line 2, to compressor (wet basis). Upgraded compressors: normal suction 232,876, maximum 244,639 Nm³/h wet'],
     ['compEta', 'Compressor polytropic efficiency', '%', 55, 85, 0.1, 'Data sheet RC-K27849 Rev B: 72.1 % normal, 73.9 % case A, 66.7 % case D'],
@@ -1241,6 +1325,14 @@ function syncCtl() {
   for (const id in META) { const el = $('n_' + id); if (el.type === 'checkbox') el.checked = !!inp[id]; else if (document.activeElement !== el) el.value = (+inp[id]).toFixed(DD(id)); $('w_' + id).classList.toggle('chg', chg(id)); $('w_' + id).classList.remove('bad'); }
   { const sr = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['r' + k] || 0), 0), sp = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['p' + k] || 0), 0), sh = ['CO2', 'CH4', 'N2', 'C2', 'C3', 'C4', 'C5', 'C6'].reduce((a, k) => a + (+inp['h' + k] || 0), 0);
     const el = $('ngsum'); if (el) el.textContent = `Totals: raw ${fmt(sr, 2)} %, process ${fmt(sp, 2)} %, off-gas ${fmt(sh, 2)} %. Each is normalised to 100 %` + (last ? `; LHV ${fmt(last.K.ngRawLHV, 0)} and ${fmt(last.K.ngFeedLHV, 0)} kcal/Nm³.` : '.'); }
+  { const bo = !!inp.blendOn; $('n_gangue').disabled = bo; const K = last && last.K, b = K && K.blend;
+    $('d_blendOn').textContent = bo && b ? `on · T.Fe ${fmt(b.Fe, 2)} % · gangue ${fmt(b.gangue, 2)} % · others ${fmt(b.others, 2)} %` : 'off · oxide gangue input used';
+    $('d_gangue').textContent = bo && K ? `from blend ${fmt(K.gangueOx, 2)} %` : `design ${fmt(DEF.gangue, 2)}`;
+    const bg = $('bgrid'); if (bg) { bg.classList.toggle('off', !bo); $('bgsum').innerHTML = '<th>wt %</th>' + (b ? ['Fe', 'Si', 'Al', 'P', 'S', 'Ca', 'Mg'].map(k => `<td>${fmt(b[k], k === 'P' || k === 'S' ? 3 : 2)}</td>`).join('') : ''); $('bgmix').textContent = b ? fmt(b.mix, 1) : '–'; }
+    const cm = inp.CO2meas > 0, hm = inp.CH4meas > 0;
+    $('d_CO2meas').textContent = K ? (cm ? `model ${fmt(K.topCO2dry, 2)} % · Δ ${K.topCO2dry - inp.CO2meas >= 0 ? '+' : ''}${fmt(K.topCO2dry - inp.CO2meas, 2)}` : `off · model ${fmt(K.topCO2dry, 2)} % dry`) : '';
+    $('d_CH4meas').textContent = K ? (hm ? `fitting in-situ reforming · model ${fmt(K.topCH4dry, 2)} %` : `off · model ${fmt(K.topCH4dry, 2)} % dry`) : '';
+    $('n_insitu').disabled = hm; $('d_insitu').textContent = hm ? `fitted to measured CH₄` : `2018 fit ${fmt(DEF.insitu, 2)}`; }
   { const tf = !!inp.TbFix; $('n_TbFixVal').disabled = !tf; $('d_TbFix').textContent = tf ? `on · furnace uses ${fmt(inp.TbFixVal, 0)} °C` : `off · furnace follows bustle ${last ? fmt(last.K.Tb, 0) : '–'} °C`; }
   { const sp = !!inp.specMC; $('n_Mspec').disabled = !sp; $('n_Cspec').disabled = !sp;
     $('d_specMC').textContent = sp ? 'on · top gas by element balance' : `off · kinetics give ${last ? fmt(last.K.Mfurn, 2) : '–'} % M, ${last ? fmt(last.K.Cprod, 2) : '–'} % C`;
@@ -1367,13 +1459,13 @@ function showCopyBox(data, primary) {
 }
 // ---------- inputs open from the flowsheet: click equipment or a stream label ----------
 const HOT = {
-  charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
-  furnace: ['Reduction furnace RF-A01', ['prodT', 'specMC', 'Mspec', 'Cspec', 'TbFix', 'TbFixVal', 'Ptop', 'PboOn', 'PboSet', 'PtopMeas', 'ergF', 'upperSeal', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
+  charge: ['Oxide feed & pellets', ['oxide', 'prodT', 'scaleGas', 'blendOn', 'bMix1', 'bFe1', 'bSi1', 'bAl1', 'bP1', 'bS1', 'bCa1', 'bMg1', 'bMix2', 'bFe2', 'bSi2', 'bAl2', 'bP2', 'bS2', 'bCa2', 'bMg2', 'bMix3', 'bFe3', 'bSi3', 'bAl3', 'bP3', 'bS3', 'bCa3', 'bMg3', 'bMix4', 'bFe4', 'bSi4', 'bAl4', 'bP4', 'bS4', 'bCa4', 'bMg4', 'bMix5', 'bFe5', 'bSi5', 'bAl5', 'bP5', 'bS5', 'bCa5', 'bMg5', 'sToProd', 'gangue', 'feoOx', 'loi', 'moist', 'coat', 'oxLoss'], [95, 0, 100, 96]],
+  furnace: ['Reduction furnace RF-A01', ['prodT', 'specMC', 'Mspec', 'Cspec', 'CO2meas', 'CH4meas', 'insitu', 'TbFix', 'TbFixVal', 'Ptop', 'PboOn', 'PboSet', 'PtopMeas', 'ergF', 'upperSeal', 'scaleGas', 'rzH', 'rzD'], [100, 96, 90, 154]],
   dp: ['Furnace burden & ΔP', ['PboOn', 'PboSet', 'PtopMeas', 'ergF', 'Ptop', 'epsOx', 'epsProd', 'dOx', 'dProd', 'phi', 'bdOx', 'bdProd', 'rzH', 'rzD', 'dPortA', 'dPortB']],
   bustle: ['Bustle gas & ports', ['TbFix', 'TbFixVal', 'PboOn', 'PboSet', 'enrichNG', 'o2', 'h2Bustle', 'h2BustleT', 'dPortA', 'dPortB'], [94, 250, 102, 34]],
   tz: ['Transition zone', ['specMC', 'Mspec', 'Cspec', 'tzNG', 'tzT', 'reheat', 'reheatT', 'hCH4','hC2','hC3','hC4','hC5','hC6','hCO2','hN2'], [104, 284, 82, 56]],
   cone: ['Lower cone & discharge', ['specMC', 'Mspec', 'Cspec', 'prodT', 'scaleGas', 'czNG', 'botSeal'], [90, 346, 110, 216]],
-  scrub: ['Top gas scrubber SR-A45', ['procGas', 'Tps', 'PscrOn', 'PscrSet', 'oxLoss', 'TpcOn', 'TpcSet', 'Tsw', 'swPW', 'swMCW'], [296, 52, 78, 175]],
+  scrub: ['Top gas scrubber SR-A45', ['CO2meas', 'CH4meas', 'insitu', 'procGas', 'Tps', 'PscrOn', 'PscrSet', 'oxLoss', 'TpcOn', 'TpcSet', 'Tsw', 'swPW', 'swMCW'], [296, 52, 78, 175]],
   comp: ['Process gas compressors CP-A57 + CP-A58 (in series)', ['procGas', 'recycle', 'superNG', 'PdOn', 'PdSet', 'compEta', 'motorEta'], [446, 63, 80, 54]],
   ngproc: ['Process NG (HHRU product) to MX-A55', ['feedNG', 'sulfur', 'pCH4','pC2','pC3','pC4','pC5','pC6','pCO2','pN2']],
   ds: ['Desulfurization unit DSV-1/2/3', ['dsFrac', 'dsN', 'dsFoul', 'dsD', 'dsHz', 'dsDz', 'dsLD', 'dsEps'], [766, 212, 112, 44]],
@@ -1428,11 +1520,22 @@ function popCount() { if (!popKey) return; const n = HOT[popKey][1].filter(chg).
 function openPop(key, anchor) {
   if (popKey === key) { closePop(); return; }
   closePop(); if (!$('app').classList.contains('nopane') && wide()) setPane(false);
-  const [ttl, ids] = HOT[key]; popKey = key;
+  const [ttl, ids] = HOT[key]; popKey = key; const pop = $('pop');
   $('popt').textContent = ttl;
-  for (const id of ids) { const el = $('w_' + id); if (!el) continue; popMoved.push([el, el.parentNode, el.nextSibling]); el.classList.remove('hide'); $('popb').appendChild(el); }
+  const BR = /^b(Mix|Fe|Si|Al|P|S|Ca|Mg)\d$/;
+  for (const id of ids) { if (BR.test(id)) continue; const el = $('w_' + id); if (!el) continue; popMoved.push([el, el.parentNode, el.nextSibling]); el.classList.remove('hide'); $('popb').appendChild(el);
+    if (id === 'blendOn') { // compact grid of the pellet sources: the source inputs themselves are moved into the cells
+      const g = document.createElement('div'); g.id = 'bgrid';
+      const rows = [['Mix', 'Mix %'], ['Fe', 'T.Fe'], ['Si', 'SiO₂'], ['Al', 'Al₂O₃'], ['P', 'P'], ['S', 'S'], ['Ca', 'CaO'], ['Mg', 'MgO']];
+      g.innerHTML = '<table><thead><tr><th></th>' + [1, 2, 3, 4, 5].map(i => `<th>Src ${i}</th>`).join('') + '<th>Blend</th></tr></thead><tbody>' +
+        rows.map(([k, lab], ri) => `<tr><th>${lab}</th>` + [1, 2, 3, 4, 5].map(i => `<td data-c="b${k}${i}"></td>`).join('') + (ri ? '' : '<td id="bgmix"></td>') + '</tr>').join('') +
+        '</tbody></table><table class="bgs"><thead><tr><th>Blend</th><th>T.Fe</th><th>SiO₂</th><th>Al₂O₃</th><th>P</th><th>S</th><th>CaO</th><th>MgO</th></tr></thead><tbody><tr id="bgsum"></tr></tbody></table><p>Dry as-charged analyses, LOI inside the 100 %. Mix need not add to 100; it is normalised.</p>';
+      $('popb').appendChild(g); popMoved.push([g, document.createElement('div'), null]);
+      g.querySelectorAll('td[data-c]').forEach(td => { const inEl = $('n_' + td.dataset.c); popMoved.push([inEl, inEl.parentNode, inEl.nextSibling]); td.appendChild(inEl); });
+    } }
+  pop.classList.toggle('wide', key === 'charge');
   document.querySelectorAll(`#fs [data-h="${key}"]`).forEach(e => e.classList.add('on'));
-  const pop = $('pop'); pop.hidden = false; popCount();
+  pop.hidden = false; popCount();
   const fr = $('fs').getBoundingClientRect(), ar = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
   let x = ar.right - fr.left + 10; if (fr.left + x + pw > innerWidth - 8) x = ar.left - fr.left - pw - 10; x = Math.max(8, Math.min(x, fr.width - pw - 8));
   let y = ar.top - fr.top; y = Math.max(4, Math.min(y, fr.height - ph - 4));
@@ -1630,6 +1733,11 @@ function tables(r) {
   SR('Metallic Fe, %', c => sd(ov(c.x.Fe, 2)));
   SR('FeO, %', c => sd(ov(c.x.FeO, 2)));
   SR('Total Fe, %', c => sd(ov(c.x.FeT, 2)));
+  SR('Gangue total, %', c => sd(ov(c.x.Gt, 2)));
+  if (S['950'].SiO2 != null) {
+    [['SiO₂', 'SiO2', 2], ['Al₂O₃', 'Al2O3', 2], ['CaO (incl. coating in DRI)', 'CaO', 2], ['MgO', 'MgO', 2], ['Phosphorus', 'P', 3], ['Sulphur', 'S', 4], ['Others (balance)', 'Oth', 2]].forEach(([lab, k, d]) => SR(lab + ', %', c => sd(ov(c.x[k], d))));
+    SR('Basicity CaO/SiO₂', c => sd(ov(c.x.B2, 2)));
+  }
   $('ts').innerHTML = s + '</tbody>';
   // water & utilities
   const K = r.K;
@@ -1773,8 +1881,8 @@ function alarms(r) {
 const SCALED = ['procGas', 'feedNG', 'superNG', 'enrichNG', 'o2', 'tzNG', 'czNG', 'reheat', 'h2Feed', 'h2Bustle'];
 const TREF_LO = 750, TREF_HI = 1050;
 function effective() {
-  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0, dpFit = !!inp.PboOn && inp.PtopMeas > 0;
-  if (!fuelOn && !prodOn && !dpFit) return { eff: inp, note: '' };
+  const fuelOn = !!inp.ngFuelOn, prodOn = inp.prodT > 0, dpFit = !!inp.PboOn && inp.PtopMeas > 0, ch4Fit = inp.CH4meas > 0;
+  if (!fuelOn && !prodOn && !dpFit && !ch4Fit) return { eff: inp, note: '' };
   const eff = Object.assign({}, inp), f = prodOn ? inp.prodT / DDISCH : 1, notes = [];
   if (prodOn && inp.scaleGas) for (const k of SCALED) if (k in eff) eff[k] = inp[k] * f;
   const secant = (key, get, tgt, x0, step, mn, mx, tol) => {
@@ -1790,8 +1898,10 @@ function effective() {
     eff[key] = x1; return Math.abs(f1) <= tol * 10;
   };
   let okF = true, okP = true;
-  let okD = true;
-  for (let pass = 0; pass < ((fuelOn ? 1 : 0) + (prodOn ? 1 : 0) + (dpFit ? 1 : 0) > 1 ? 2 : 1); pass++) {
+  let okD = true, okM = true;
+  for (let pass = 0; pass < ((fuelOn ? 1 : 0) + (prodOn ? 1 : 0) + (dpFit ? 1 : 0) + (ch4Fit ? 1 : 0) > 1 ? 2 : 1); pass++) {
+    // measured top gas CH4: fit the in-situ reforming share
+    if (ch4Fit) okM = secant('insitu', r => r.K.topCH4dry, inp.CH4meas, eff.insitu ?? 33.23, 3, 0, 95, 0.005);
     // measured top pressure with bustle inlet pressure set: solve the furnace bed dP factor
     if (dpFit) okD = secant('ergF', r => r.K.Ptop, inp.PtopMeas, eff.ergF || 1, 0.02, 0.2, 3, 0.0005);
     // NG fuel set: the reformed gas temperature is what the burners can reach with it
@@ -1799,6 +1909,7 @@ function effective() {
     if (fuelOn) okF = secant('Tref', r => r.K.ngFuel, inp.ngFuelSet, eff.Tref, 3, TREF_LO, TREF_HI, 2);
     if (prodOn) { const [, , , mn, mx] = META.oxide; okP = secant('oxide', r => r.K.disch, inp.prodT, inp.oxide * inp.prodT / Math.max(last ? last.K.disch : DDISCH, 1), 2, mn, mx, 0.005); }
   }
+  if (ch4Fit) { inp.insitu = +eff.insitu.toFixed(2); notes.push(okM ? `in-situ reforming ${fmt(eff.insitu, 1)} % for top gas CH₄ ${fmt(inp.CH4meas, 2)} % dry` : `top gas CH₄ ${fmt(inp.CH4meas, 2)} % not reachable with in-situ reforming 0–95 %`); }
   if (dpFit) { inp.ergF = +eff.ergF.toFixed(4); notes.push(okD ? `bed ΔP factor ${fmt(eff.ergF, 3)} for top ${fmt(inp.PtopMeas, 3)} barg` : `top ${fmt(inp.PtopMeas, 3)} barg not reachable with bed ΔP factor 0.2–3`); }
   if (fuelOn) { inp.Tref = +eff.Tref.toFixed(1); notes.push(okF ? `reformed gas ${fmt(eff.Tref, 1)} °C with NG fuel ${fmt(inp.ngFuelSet)} Nm³/h${eff.Tref < META.Tref[3] || eff.Tref > META.Tref[4] ? ` (outside the normal ${META.Tref[3]}–${META.Tref[4]} °C)` : ''}` : `NG fuel ${fmt(inp.ngFuelSet)} Nm³/h not reachable even at reformed gas ${TREF_LO}–${TREF_HI} °C`); }
   if (prodOn) { inp.oxide = +eff.oxide.toFixed(2); notes.push(okP ? `oxide feed ${fmt(eff.oxide, 1)} t/h for ${fmt(inp.prodT, 1)} t/h discharge${inp.scaleGas ? `, gas flows × ${fmt(f, 3)}` : ''}` : `target ${fmt(inp.prodT, 1)} t/h not reachable within oxide feed ${META.oxide[3]}–${META.oxide[4]} t/h`); }
