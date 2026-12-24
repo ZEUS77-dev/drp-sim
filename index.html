@@ -89,6 +89,14 @@ header .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #pop .ph button{min-height:28px;padding:0 8px;font-size:13px}#popx{font-size:18px!important;line-height:1}
 #popb{overflow-y:auto;padding:4px 0 8px}
 #popb .f{padding-left:12px}
+#pd .pdi{max-width:900px;color:var(--mute)}
+#pd .pdtop{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}#pdin{min-width:300px;flex:0 1 380px}#pdin .f{padding-left:0}
+#pdgrid{border-collapse:collapse;font-size:13px}#pdgrid th{font-weight:500;text-align:right;padding:3px 4px;color:var(--mute)}#pdgrid th:first-child{text-align:left}
+#pdgrid td{padding:1px 2px}#pdgrid td input{width:64px;font-size:13px;padding:3px 4px;text-align:right;box-sizing:border-box}#pdgrid td.sm{text-align:right;padding-right:6px;color:var(--mute)}
+#pd .pdb{margin:8px 0;display:flex;gap:8px}
+#pdout h4{margin:18px 0 6px;font-size:14px}#pdout table{width:auto;min-width:560px;border-collapse:collapse;font-size:13px;margin-bottom:6px}#pdout td,#pdout th{padding:3px 10px 3px 0;text-align:right;white-space:nowrap}#pdout td:first-child,#pdout th:first-child{text-align:left}
+#pdout th{font-weight:500;color:var(--mute)}#pdout .msg{color:#b26b00;margin:4px 0}#pdout .okm{color:#2a7a2a}
+
 #pop.wide{width:min(560px,calc(100vw - 24px))}
 #bgrid{padding:2px 12px 8px;font-size:12px}#bgrid.off{opacity:.45}
 #bgrid table{border-collapse:collapse;width:100%}#bgrid th{font-weight:500;text-align:left;color:var(--mut,#666);padding:2px 3px;white-space:nowrap}
@@ -258,6 +266,7 @@ code{font-size:13px}
 <button role="tab" data-p="pe">Energy</button>
 <button role="tab" data-p="pc">Process indicators</button>
 <button role="tab" data-p="pf">Furnace ΔP</button>
+<button role="tab" data-p="pd">Plant data check</button>
 <button role="tab" data-p="sw">Sensitivity sweep</button>
 <button role="tab" data-p="pk">P&amp;ID context</button>
 <button role="tab" data-p="pn">Model notes</button>
@@ -274,6 +283,11 @@ code{font-size:13px}
 <h2 id="pch">Process indicators</h2>
 <p>Green bands show the usual operating range, red lines the limits, and black marks the current case. Carbon activity above 1 means the gas tends to deposit carbon by that reaction at that temperature.</p>
 <div id="gauges"></div>
+</div>
+<div class="pane" id="pd">
+<p class="pdi">SuperData-style check of plant measurements. Enter the dry gas analyses (or fill them from the model to see a balanced reference), the reported production with its metallization and carbon. The metered flows are the ones already set in the model. Three element balances (C, H, O) then give the reformed gas, bustle gas and process NG flows and five independent production estimates, which point to the meter or analyser that is off. Nothing here changes the model balance.</p>
+<div class="pdtop"><div id="pdin"></div><div><table id="pdgrid"></table><div class="pdb"><button type="button" id="pdfill">Fill analyses from model</button><button type="button" id="pdclr">Clear analyses</button></div></div></div>
+<div id="pdout"></div>
 </div>
 <div class="pane" id="pf">
 <h2 id="pfh">Reduction zone pressure profile</h2>
@@ -498,6 +512,10 @@ code{font-size:13px}
   };
 
   const DEFAULTS = {
+    pdOn: 0, pdProd: 215, pdM: 93, pdC: 1.8, pdTGF: 0, Tburden: 850, refTubes: 480, refTubeD: 250,
+    pdR_CO2: 0, pdR_CO: 0, pdR_CH4: 0, pdR_H2: 0, pdR_N2: 0,
+    pdB_CO2: 0, pdB_CO: 0, pdB_CH4: 0, pdB_H2: 0, pdB_N2: 0, pdB_C2H6: 0, pdB_C3H8: 0,
+    pdP_CO2: 0, pdP_CO: 0, pdP_CH4: 0, pdP_H2: 0, pdP_N2: 0, pdP_C2H6: 0, pdP_C3H8: 0,
     blendOn: 0, sToProd: 50, bMix1: 100, bFe1: 67.23, bSi1: 2.00, bAl1: 0.50, bP1: 0.06, bS1: 0.01, bCa1: 2.00, bMg1: 0.50, bMix2: 0, bFe2: 67.23, bSi2: 2.00, bAl2: 0.50, bP2: 0.06, bS2: 0.01, bCa2: 2.00, bMg2: 0.50, bMix3: 0, bFe3: 67.23, bSi3: 2.00, bAl3: 0.50, bP3: 0.06, bS3: 0.01, bCa3: 2.00, bMg3: 0.50, bMix4: 0, bFe4: 67.23, bSi4: 2.00, bAl4: 0.50, bP4: 0.06, bS4: 0.01, bCa4: 2.00, bMg4: 0.50, bMix5: 0, bFe5: 67.23, bSi5: 2.00, bAl5: 0.50, bP5: 0.06, bS5: 0.01, bCa5: 2.00, bMg5: 0.50, insitu: 33.23, CH4meas: 0, CO2meas: 0,
     prodT: 0, scaleGas: 0, TbFix: 0, TbFixVal: 959, specMC: 0, Mspec: 93, Cspec: 1.8, // discharge-rate target (UI solves oxide feed) and gas scaling switch
     oxide: 300.62, feoOx: 0.28, gangue: 2.97, loi: 1.42, moist: 0, coat: 1.5, oxLoss: 1.463,
@@ -889,7 +907,7 @@ code{font-size:13px}
       const quenchLoss = 0;
       const makeup = Math.max(cal.mkOther + quenchLoss + solidsWater / 0.8 * 0.2 + 7.5 - condM3, 0);
 
-      RES = { procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, PtopC, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
+      RES = { PrefIn, ngHvyC, procSH, nSH, refCap, dT1eff, load, ngRawC, ngFeedC, erg, vPort, dPport, aPort, rhoB, nH2F, nH2B, iter, I, cal, Ps, Pd, PdC, ds, Pscr, PtopC, Pbustle, PrefOut, Tsuct, Tdis, Wcomp, PR, Tint, Pint, Wgas1, Wgas2, Wbrake1, Wbrake2, suct,
         proc, tgf, condensate, Qscrub, Tfs, rc, feed, TfgMix, TfgPre, TfgMid, ref, nRH, bn, Tb, Gb, top: topNew,
         M, Mp, Mkin, CfromHC, CfromCO, rCap, etaEq, Cdep, Cred, Ctz, CH4top, xiR, mProd, mRZ, Trz, Tprod, FeTot, Oox, Orem, mOx, lossT, loiH2O,
         xNG, beta, fr, airMain, flueBox, Tflue, sealFlueN, flueHR, Thr, Thr0, dilNm3, dilAuto, dil, e1, e2, e3, e4, e5, TflueOut, stack, Tstack, TairHot: e1.Tco, TairCold: e5.Tco, TairIn, fBy, dilC02, dilC03, TngPre: e4.Tco, TblowA, ngPre, ejA,
@@ -919,6 +937,96 @@ code{font-size:13px}
     return { co: pCO * pCO / (pCO2 * Kb), coh2: pCO * pH2 / (pH2O * Kh), ch4: Km * pCH4 / (pH2 * pH2) };
   }
   function hcCarbon(n) { let c = 0; for (const k in HC) c += (n[k] || 0) * HC[k]; return c; }
+
+  // ---------- SuperData-style checks ----------
+  function solveLin(A, b) { // small dense Gaussian elimination with partial pivoting
+    const n = b.length, M = A.map((r, i) => r.concat([b[i]]));
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  const elOf = n => { const t = tot(n); const a = atoms(n); return t > 0 ? { C: a.C / t, H: a.H / t, O: a.O / t } : { C: 0, H: 0, O: 0 }; };
+  const elAdd = (...ps) => { const o = { C: 0, H: 0, O: 0 }; for (const [f, e] of ps) { o.C += f * e.C; o.H += f * e.H; o.O += f * e.O; } return o; };
+  const dryOf = n => { const o = {}; for (const k in n) if (k !== 'H2O') o[k] = n[k]; return o; };
+  // methanation check: CH4 needed in a gas for CH4 + H2O = CO + 3H2 to be at equilibrium at T (degC), P (bar a)
+  function methCheck(n, T, P, ngC) {
+    const N = tot(n), y = k => (n[k] || 0) / N;
+    if (!(y('H2O') > 0) || !(y('CO') > 0)) return null;
+    const eq = y('CO') * y('H2') ** 3 * P * P / (y('H2O') * Math.exp(lnK1(T + 273.15)));
+    const ch4 = y('CH4'), xng = Math.max(ngC, 0.5);
+    const extraKmol = (eq * N - (n.CH4 || 0)) / (xng - eq); // NG to add (+) for methanation to stop, or that could be removed (-)
+    return { eq: 100 * eq, ch4: 100 * ch4, extraNm3: extraKmol * NM3, reforming: ch4 > eq };
+  }
+
+
+  function plantCheck(I, R, L, K, ngCeq) {
+    const an = (p, ks) => { const o = {}; let s = 0; for (const k of ks) { const v = Math.max(+I[p + k] || 0, 0); if (v) { o[k] = v; s += v; } } return s > 0 ? { n: o, sum: s } : null; };
+    const KS = ['CO2', 'CO', 'CH4', 'H2', 'N2'], KS2 = KS.concat(['C2H6', 'C3H8']);
+    const rgA = an('pdR_', KS), bgA = an('pdB_', KS2), pgA = an('pdP_', KS2);
+    const out = { ok: false, msgs: [] };
+    if (!rgA || !bgA || !pgA) { out.msgs.push('Enter the reformed, bustle and process gas dry analyses (or fill them from the model).'); return out; }
+    const fN = a => { const o = {}; for (const k in a.n) o[k] = a.n[k] / a.sum; return o; };
+    const rgD = fN(rgA), bgD = fN(bgA), pgD = fN(pgA);
+    out.sums = { rg: rgA.sum, bg: bgA.sum, pg: pgA.sum };
+    // reformed gas H2O from water-gas shift equilibrium at the reformed gas temperature
+    const K2 = Math.exp(lnK2(I.Tref + 273.15));
+    const wRG = (rgD.CO2 || 0) * (rgD.H2 || 0) / Math.max((rgD.CO || 0) * K2, 1e-9);
+    const rgW = Object.assign({}, rgD, { H2O: wRG }); const eRG = elOf(rgW);
+    out.rgH2O = 100 * wRG / (1 + wRG);
+    const eNGp = elOf(R.ngFeedC), eNGr = elOf(R.ngRawC), eH2 = elOf({ H2: 1 }), eH2O = elOf({ H2O: 1 }), eO2 = elOf(COMP.o2), eNGh = elOf(R.ngHvyC);
+    const PGm = I.procGas, wPGmod = (L['102'].pct.H2O || 0) / 100, PGdry = PGm * (1 - wPGmod);
+    // 1) reformer balance, per kmol wet reformed gas: unknowns X (dry PG), Y (process NG), W (PG water)
+    const sr = I.superNG / PGdry, hr = (I.h2Feed || 0) / PGdry;
+    const ePG = elAdd([1, elOf(pgD)], [sr, eNGr], [hr, eH2]);
+    const s1 = solveLin([[ePG.C, eNGp.C, 0], [ePG.H, eNGp.H, 2], [ePG.O, eNGp.O, 1]], [eRG.C, eRG.H, eRG.O]);
+    if (!s1 || s1[0] <= 0 || s1[1] <= 0) { out.msgs.push('Reformer balance has no physical solution: check the reformed and process gas analyses.'); return out; }
+    const [X, Y, W] = s1, RGRAT = 1 / (X + W), PNRAT = Y / (X + W);
+    out.ref = { pgH2Ocalc: 100 * W / (X + W), pgH2Omodel: 100 * wPGmod, RGrat: RGRAT, PNrat: PNRAT,
+      B: { PG: PGm, RG: PGm * RGRAT, PNG: PGm * PNRAT }, C: { PG: I.feedNG / PNRAT, RG: I.feedNG / PNRAT * RGRAT, PNG: I.feedNG } };
+    // 2) overall balance on the bustle gas dry analysis, per kmol wet PG: unknowns X3 (process NG), Y3 (dry BG), YP3 (BG water)
+    const wPG = W / (X + W), q = v => (v || 0) / PGm;
+    const ePGw = elAdd([1 - wPG, elOf(pgD)], [wPG, eH2O]);
+    const Ein = elAdd([1, ePGw], [q(I.superNG), eNGr], [q(I.h2Feed), eH2], [q(I.enrichNG), eNGr], [q(I.o2), eO2], [q(I.h2Bustle), eH2], [-q(I.reheat), eRG]);
+    const eB = elOf(bgD);
+    const s2 = solveLin([[eNGp.C, -eB.C, 0], [eNGp.H, -eB.H, -2], [eNGp.O, -eB.O, -1]], [-Ein.C, -Ein.H, -Ein.O]);
+    if (!s2 || s2[1] <= 0 || s2[2] < 0) { out.msgs.push('Overall balance has no physical solution: check the bustle gas analysis against the others.'); return out; }
+    const [X3, Y3, YP3] = s2, BGrat = Y3 + YP3;
+    out.ovr = { bgH2O: 100 * YP3 / BGrat, PNrat: X3, BGrat,
+      B: { PG: PGm, PNG: PGm * X3, BG: PGm * BGrat }, C: { PG: I.feedNG / X3, PNG: I.feedNG, BG: I.feedNG / X3 * BGrat } };
+    // bustle gas from the reformer balance: RG - reheat + enrichment NG + H2 + O2 (partial oxidation of CH4 adds 3 mol per mol O2)
+    const fP = (I.poxPct != null ? I.poxPct : 22.58) / 100, addB = -I.reheat + I.enrichNG + (I.h2Bustle || 0) + I.o2 * (1 + 3 * fP);
+    out.ref.B.BG = out.ref.B.RG + addB; out.ref.C.BG = out.ref.C.RG + addB;
+    // 3) reduction furnace balance with bustle analysis (A) and the measured top gas: unknowns bustle flow, production, top gas water
+    const bgW = Object.assign({}, bgD, { H2O: YP3 / Y3 }), eA = elOf(bgW);
+    const TGFm = I.pdTGF > 0 ? I.pdTGF : L['141'].nm3, wTGF = (L['141'].pct.H2O || 0) / 100;
+    const DRYk = (PGdry + TGFm * (1 - wTGF)) / NM3, eTG = elOf(pgD);
+    const nRHm = fromNm3(rgW, I.reheat), nIn = add(fromNm3(R.ngHvyC, I.tzNG), fromNm3(R.ngHvyC, I.czNG || 0), nRHm), aIn = atoms(nIn);
+    // per tonne DRI from the given metallization and carbon with the oxide chemistry
+    const M = Math.min(Math.max(I.pdM, 50), 99.9) / 100, c = Math.min(Math.max(I.pdC, 0), 8) / 100;
+    const fe2 = R.fe2o3Ox / 100, feo = I.feoOx / 100, FeT = (fe2 * 2 / 159.69 + feo / 71.85) * 1000, Oox = (fe2 * 3 / 159.69 + feo / 71.85) * 1000;
+    const coatK = (I.coat || 0) / 100.087, G = I.gangue / 100 + coatK * 56.077 / 1000;
+    const base = FeT * M * 55.845 / 1000 + FeT * (1 - M) * 71.85 / 1000 + G, dri = base / (1 - c);
+    const orem = (Oox - FeT * (1 - M)) / dri, carb = c * dri * 1000 / 12.011 / dri, wat = ((I.loi || 0) + (I.moist || 0)) / 100 * 1000 / 18.015 / dri, cc = coatK / dri;
+    const s3 = solveLin([[eA.C, cc - carb, 0], [eA.H, 2 * wat, -2], [eA.O, orem + wat + 2 * cc, -1]],
+      [DRYk * eTG.C - aIn.C, DRYk * eTG.H - aIn.H, DRYk * eTG.O - aIn.O]);
+    if (!s3 || s3[0] <= 0 || s3[1] <= 0) { out.msgs.push('Furnace balance has no physical solution: check the top gas analysis, metallization and carbon.'); return out; }
+    const [Xb, TPH, YP] = s3, BGf = Xb * NM3, r = TPH / BGf;
+    out.fur = { BG: BGf, TPH, topH2O: 100 * YP / (DRYk + YP), oxDri: 1 / dri, oremT: orem };
+    out.methA = methCheck(fromNm3(bgW, BGf), I.Tburden || 850, K.Pbo + PATM, ngCeq);
+    const est = [['Furnace balance (top gas flow)', TPH, BGf], ['Reformer balance, process gas meter right', r * out.ref.B.BG, out.ref.B.BG], ['Reformer balance, process NG meter right', r * out.ref.C.BG, out.ref.C.BG],
+      ['Overall balance, process gas meter right', r * out.ovr.B.BG, out.ovr.B.BG], ['Overall balance, process NG meter right', r * out.ovr.C.BG, out.ovr.C.BG]];
+    const v = est.map(x => x[1]), avg = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / (v.length - 1));
+    Object.assign(out, { ok: true, est, avg, sd, rep: I.pdProd, dev: 100 * (avg - I.pdProd) / I.pdProd });
+    const dPNG = 100 * (out.ref.B.PNG - I.feedNG) / I.feedNG;
+    if (Math.abs(dPNG) > 3) out.msgs.push(`Process gas and process NG meters disagree by ${dPNG.toFixed(1)} % (reformer balance): one of them, or the reformed / process gas analysis, is off.`);
+    if (Math.abs(out.dev) > 3) out.msgs.push(`Calculated production is ${Math.abs(out.dev).toFixed(1)} % ${out.dev < 0 ? 'below' : 'above'} reported: check the production weigher, product metallization/carbon, oxide T.Fe and the gas meters.`);
+    if (Math.abs(out.ref.pgH2Ocalc - out.ref.pgH2Omodel) > 1.5) out.msgs.push(`Process gas H₂O from the reformer balance (${out.ref.pgH2Ocalc.toFixed(1)} %) differs from scrubber saturation (${out.ref.pgH2Omodel.toFixed(1)} %).`);
+    return out;
+  }
+
   function post(R, D) {
     const I = R.I, blend = R.blend, dryOx = R.dryOx, dryBasis = R.dryBasis, coatKmol = R.coatKmol, fe2o3Ox = R.fe2o3Ox, g = (n, T, P) => ({ nm3: tot(n) * NM3, T, P, pct: pct(n), mw: mwMix(n), lhv: tot(n) ? lhvMix(n) / tot(n) / NM3 / 4.1868 : 0, n });
     const L = {};
@@ -1103,6 +1211,21 @@ code{font-size:13px}
     chk(I.sulfur > 5 && I.sulfur <= 20, 'warn', `Feed gas sulfur ${I.sulfur.toFixed(1)} ppmv: reforming capacity down to ${K.refCap.toFixed(0)} % of clean catalyst.`);
     chk(I.sulfur > 20, 'alarm', `Feed gas sulfur ${I.sulfur.toFixed(1)} ppmv: reforming capacity ${K.refCap.toFixed(0)} %, catalyst load ${K.refLoad.toFixed(0)} % of capacity.`);
     chk(K.refLoad > 110, 'warn', `Reformer running at ${K.refLoad.toFixed(0)} % of its sulfur-adjusted capacity: expect rising CH₄ slip.`);
+
+    // ---- normalized pressure drops (Midrex SuperData convention) ----
+    {
+      const bg = L['121'], dPf = (K.Pbo - R.PtopC) * 1000, Q = bg.nm3 * 0.6221, Pf = ((K.Pbo + R.PtopC) / 2 + PATM) * 14.5038, TR = (R.Tb + 273.15) * 1.8, SG = bg.mw / 28.964;
+      K.dPfurnMeas = dPf; K.dPnormF = dPf * (211500 / Q) ** 1.65 * (Pf / 36.45) * (1977 / TR) * (0.46 / SG) ** 0.65;
+      const fg = L['115'], rg = L['116'], dPr = (R.PrefIn - R.PrefOut) * 1000, nT = I.refTubes || 480, fD = (I.refTubeD || 250) <= 210 ? 220 / 288 : 1;
+      const Pr = (R.PrefIn + R.PrefOut) / 2 + PATM, SGr = (fg.mw + rg.mw) / 2 / 28.964;
+      K.dPrefMeas = dPr; K.dPnormR = dPr * (410 * fD / (fg.nm3 / nT)) ** 1.85 * (Pr / 2.573) * (1025.15 / (fg.T / 3 + 2 * I.Tref / 3 + 273.15)) * (0.55 / SGr) ** 0.85;
+    }
+    // ---- methanation check on the model bustle gas at the average burden temperature ----
+    const ngCeq = (() => { const c = R.ngRawC, s = tot(c); let C = 0; for (const k in c) C += c[k] * ((ATOMS[k] || {}).C || 0); return C / s; })();
+    K.meth = methCheck(R.bn, I.Tburden || 850, K.Pbo + PATM, ngCeq);
+    K.methNG = K.meth ? K.meth.extraNm3 : null; K.methEq = K.meth ? K.meth.eq : null;
+    // ---- plant data check (SuperData-style element balances on measured analyses) ----
+    if (I.pdOn) K.pd = plantCheck(I, R, L, K, ngCeq);
     return { L, K, S, alarms: A, raw: R };
   }
 
@@ -1143,6 +1266,35 @@ const G = [
     ['PboSet', 'Bustle gas inlet pressure', 'barg', 0.8, 2.6, 0.001, 'PI-A45, bustle gas into the furnace ports'],
     ['PtopMeas', 'Measured top pressure (fits bed ΔP factor)', 'barg', 0, 1, 0.001, '0 = off. With the bustle inlet pressure set, the furnace bed ΔP factor is solved so the calculated top pressure equals this'],
     ['ergF', 'Furnace bed ΔP factor', '–', 0.2, 3, 0.0001, 'Multiplies the Ergun bed ΔP of the 2018 fit. Below 1 = more open burden than design; above 1 = fines, degradation']]],
+  ['Plant data check', [
+    ['pdOn', 'Run plant data check', 'bool', 0, 1, 1, 'Element balances on the measured analyses and metered flows (SuperData method)'],
+    ['pdProd', 'Reported production', 't/h', 50, 320, 0.1, 'Furnace discharge as weighed'],
+    ['pdM', 'Product metallization (lab)', '%', 80, 99.5, 0.01, ''],
+    ['pdC', 'Product carbon (lab)', 'wt %', 0, 5, 0.01, ''],
+    ['pdTGF', 'Top gas fuel meter', 'Nm³/h', 0, 200000, 100, '0 = use the model value'],
+    ['Tburden', 'Average burden temperature', '°C', 600, 1000, 1, 'Average of the furnace bed thermocouples, for the methanation check'],
+    ['refTubes', 'Reformer tubes', '', 100, 1000, 1, 'For the normalized reformer ΔP'],
+    ['refTubeD', 'Reformer tube diameter', 'mm', 200, 300, 1, '200 or 250 mm normalization basis'],
+    ['pdR_CO2', 'Reformed gas CO2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdR_CO', 'Reformed gas CO (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdR_CH4', 'Reformed gas CH4 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdR_H2', 'Reformed gas H2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdR_N2', 'Reformed gas N2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_CO2', 'Bustle gas CO2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_CO', 'Bustle gas CO (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_CH4', 'Bustle gas CH4 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_H2', 'Bustle gas H2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_N2', 'Bustle gas N2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_C2H6', 'Bustle gas C2H6 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdB_C3H8', 'Bustle gas C3H8 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_CO2', 'Process gas CO2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_CO', 'Process gas CO (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_CH4', 'Process gas CH4 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_H2', 'Process gas H2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_N2', 'Process gas N2 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_C2H6', 'Process gas C2H6 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+    ['pdP_C3H8', 'Process gas C3H8 (dry)', '%', 0, 100, 0.01, 'Analyser, dry mol %'],
+  ]],
   ['Oxide feed blend', [
     ['blendOn', 'Oxide quality from feed blend', 'bool', 0, 1, 1, 'On: oxide T.Fe and gangue come from the pellet source analyses and mix below. T.Fe sets Fe₂O₃ (with the oxide FeO); gangue is the balance after LOI'],
     ['sToProd', 'Sulphur retained in product', '%', 0, 100, 1, 'Share of feed sulphur that stays in the DRI'],
@@ -1509,6 +1661,23 @@ function layoutFS() {
     if (o.x1 != null) { el.setAttribute('x1', FX(+o.x1)); el.setAttribute('x2', FX(+o.x2)); } }
   buildHot(); return true;
 }
+
+// plant data check tab: its inputs live in the tab (wrappers and grid cells), the pane group is hidden
+(() => {
+  const gi = G.findIndex(g => g[0] === 'Plant data check'); const det = document.querySelector(`#ctl details[data-g="${gi}"]`); if (det) det.style.display = 'none';
+  for (const id of ['pdOn', 'pdProd', 'pdM', 'pdC', 'pdTGF', 'Tburden', 'refTubes', 'refTubeD']) $('pdin').appendChild($('w_' + id));
+  const KS = ['CO2', 'CO', 'CH4', 'H2', 'N2', 'C2H6', 'C3H8'], rows = [['pdR_', 'Reformed gas', 5], ['pdB_', 'Bustle gas', 7], ['pdP_', 'Process gas (top gas, dry)', 7]];
+  $('pdgrid').innerHTML = '<thead><tr><th>Dry mol %</th>' + KS.map(k => `<th>${k.replace(/(\d)/g, '<sub>$1</sub>')}${k === 'C3H8' ? '+' : ''}</th>`).join('') + '<th>Sum</th></tr></thead><tbody>' +
+    rows.map(([p, lab, n]) => `<tr><th>${lab}</th>` + KS.map((k, i) => i < n ? `<td data-c="${p}${k}"></td>` : '<td></td>').join('') + `<td class="sm" id="sum_${p}"></td></tr>`).join('') + '</tbody>';
+  $('pdgrid').querySelectorAll('td[data-c]').forEach(td => td.appendChild($('n_' + td.dataset.c)));
+  const PDK = Object.keys(META).filter(k => /^pd[RBP]_/.test(k));
+  $('pdfill').addEventListener('click', () => { if (!last) return; hist.push(Object.assign({}, inp));
+    const L = last.L, fill = (p, line, ks) => { const c = L[line].pct, s = 100 - (c.H2O || 0); for (const k of ks) { let v = c[k] || 0; if (k === 'C3H8') v = (c.C3H8 || 0) + (c.C4H10 || 0) * 4 / 3 + (c.C5H12 || 0) * 5 / 3 + (c.C6H14 || 0) * 2; inp[p + k] = +(v / s * 100).toFixed(2); } };
+    fill('pdR_', '116', KS.slice(0, 5)); fill('pdB_', '121', KS); fill('pdP_', '101', KS);
+    inp.pdProd = +last.K.disch.toFixed(1); inp.pdM = +last.K.Mfurn.toFixed(2); inp.pdC = +last.K.Cprod.toFixed(2); inp.pdOn = 1; syncCtl(); run(); });
+  $('pdclr').addEventListener('click', () => { hist.push(Object.assign({}, inp)); for (const k of PDK) inp[k] = 0; syncCtl(); run(); });
+})();
+
 layoutFS();
 let lfT = null; addEventListener('resize', () => { clearTimeout(lfT); lfT = setTimeout(() => { closePop(); if (layoutFS() && last) run(); }, 120); });
 let popKey = '', popMoved = [];
@@ -1618,9 +1787,9 @@ const PDS = {
 const KG2 = [
   ['Production', [['product', 'Furnace discharge', 1, 1, 't/h'], ['Mprod', 'Metallization', 2, 1, '%', v => v < 92 ? 'bad' : v < 92.5 ? 'warn' : ''], ['Cprod', 'Carbon', 2, 0, '%', v => v < 1 || v > 3 ? 'bad' : ''], ['Tprod', 'Discharge temperature', 0, 0, '°C']]],
   ['Energy & CO₂', [['ngGcalt', 'NG consumption', 3, -1, 'Gcal/t'], ['kWht', 'Power consumption', 1, -1, 'kWh/t'], ['co2t', 'Direct CO₂ emission', 3, -1, 't/t'], ['o2Nm3t', 'Oxygen consumption', 1, 0, 'Nm³/t']]],
-  ['Furnace', [['Tb', 'Bustle gas temperature', 0, 0, '°C', v => v > 1050 ? 'bad' : v > 1000 ? 'warn' : ''], ['Ttop', 'Top gas temperature', 0, 0, '°C'], ['dPmbar', 'Furnace pressure drop', 0, 0, 'mbar', v => v > 1400 ? 'warn' : ''], ['Pbo', 'Bustle gas pressure', 3, 0, 'barg']]],
+  ['Furnace', [['Tb', 'Bustle gas temperature', 0, 0, '°C', v => v > 1050 ? 'bad' : v > 1000 ? 'warn' : ''], ['Ttop', 'Top gas temperature', 0, 0, '°C'], ['dPmbar', 'Furnace pressure drop', 0, 0, 'mbar', v => v > 1400 ? 'warn' : ''], ['dPnormF', 'Furnace ΔP, normalized', 0, -1, 'mbar'], ['Pbo', 'Bustle gas pressure', 3, 0, 'barg']]],
   ['Reducing gas', [['quality', 'Reductant / oxidant ratio', 2, 1, ''], ['h2co', 'Bustle gas H₂/CO', 2, 0, '', v => v < 1.45 ? 'warn' : ''], ['topOxDeg', 'Top gas oxidation degree', 1, 0, '%'], ['utilNet', 'Net gas utilisation', 1, 1, '%']]],
-  ['Carbon & reforming', [['kFactor', 'K-factor', 3, -1, '', v => v > 0.74 ? 'bad' : v > 0.70 ? 'warn' : ''], ['sr', 'Stoichiometric ratio', 2, 0, '', v => v < 1.25 ? 'bad' : v < 1.32 ? 'warn' : ''], ['refCH4', 'Reformed gas CH₄ slip', 2, -1, '%', v => v > 2.5 ? 'warn' : ''], ['activity', 'Catalyst activity', 0, 1, '%', v => v < 70 ? 'warn' : '']]]
+  ['Carbon & reforming', [['kFactor', 'K-factor', 3, -1, '', v => v > 0.74 ? 'bad' : v > 0.70 ? 'warn' : ''], ['sr', 'Stoichiometric ratio', 2, 0, '', v => v < 1.25 ? 'bad' : v < 1.32 ? 'warn' : ''], ['methNG', 'NG margin to methanation', 0, 0, 'Nm³/h', v => v > 0 ? 'bad' : v > -2000 ? 'warn' : ''], ['dPnormR', 'Reformer ΔP, normalized', 0, -1, 'mbar'], ['refCH4', 'Reformed gas CH₄ slip', 2, -1, '%', v => v > 2.5 ? 'warn' : ''], ['activity', 'Catalyst activity', 0, 1, '%', v => v < 70 ? 'warn' : '']]]
 ];
 function dcls(d, s) { return !s || Math.abs(d) < 1e-9 ? '' : (d * s > 0 ? 'up' : 'dn'); }
 function kpis(r) {
@@ -1632,7 +1801,39 @@ function kpis(r) {
 // ---------- flowsheet ----------
 function lbl(x, y, a, lines, h) { return `<g transform="translate(${FX(x)},${y})"${h ? ` class="hl" data-h="${h}" tabindex="0" role="button"` : ''}>` + lines.map((t, i) => `<text class="${i ? 'vs' : 'v'}" y="${i * 16}" text-anchor="${a}">${esc(t)}</text>`).join('') + '</g>'; }
 const F = (n) => fmt(n / 1000, 1) + 'k Nm³/h';
+
+function renderPD(r) {
+  const K = r.K, p = K.pd, f0 = v => fmt(v, 0), tr = cells => '<tr>' + cells.map((c, i) => `<td>${c}</td>`).join('') + '</tr>';
+  for (const pre of ['pdR_', 'pdB_', 'pdP_']) { let s = 0; for (const k in META) if (k.startsWith(pre)) s += +inp[k] || 0; const el = $('sum_' + pre); if (el) { el.textContent = s ? fmt(s, 2) : '–'; el.style.color = s && Math.abs(s - 100) > 0.1 ? '#b26b00' : ''; } }
+  let h = '';
+  // normalized pressure drops and methanation: always shown
+  h += '<h4>Normalized pressure drops</h4><table><tr><th></th><th>Actual, mbar</th><th>Normalized, mbar</th></tr>' +
+    tr(['Reduction furnace (bustle header − top)', f0(K.dPfurnMeas), f0(K.dPnormF)]) + tr([`Reformer (${fmt(inp.refTubes, 0)} tubes, ${inp.refTubeD <= 210 ? 200 : 250} mm basis)`, f0(K.dPrefMeas), f0(K.dPnormR)]) +
+    '</table><p class="pdi">Corrected to a standard bustle (or feed) gas flow, pressure, temperature and specific gravity, so a rise over time means burden fines or catalyst degradation rather than a change in operation.</p>';
+  const mrow = (lab, m) => m ? tr([lab, fmt(m.ch4, 2), fmt(m.eq, 2), (m.extraNm3 >= 0 ? '+' : '') + f0(m.extraNm3), m.reforming ? 'CH₄ reforms in the furnace' : 'methanation']) : '';
+  h += `<h4>Methanation check at ${fmt(inp.Tburden, 0)} °C average burden temperature</h4><table><tr><th>Bustle gas</th><th>CH₄, % wet</th><th>Equilibrium CH₄, %</th><th>NG to stop methanation, Nm³/h</th><th>State</th></tr>` +
+    mrow('Model', K.meth) + (p && p.ok ? mrow('Measured (analysis A)', p.methA) : '') + '</table><p class="pdi">Negative NG means reforming is happening in the furnace and that much NG could come out of the bustle before methanation starts (CH₄ + H₂O ⇌ CO + 3H₂ at bustle pressure).</p>';
+  if (!inp.pdOn) { $('pdout').innerHTML = h + '<p class="pdi">Tick “Run plant data check” to run the balances.</p>'; return; }
+  if (!p) { $('pdout').innerHTML = h; return; }
+  h = (p.msgs.length ? p.msgs.map(m => `<p class="msg">${m}</p>`).join('') : (p.ok ? '<p class="okm">Measurements are consistent within 3 %.</p>' : '')) + h;
+  if (p.ok) {
+    const R = p.ref, O = p.ovr, F = p.fur, mt = (a, b) => `${f0(a)} <span style="color:var(--mute)">(${a - b >= 0 ? '+' : ''}${fmt(100 * (a - b) / b, 1)} %)</span>`;
+    h += '<h4>Production estimates</h4><table><tr><th>Basis</th><th>Bustle gas, Nm³/h</th><th>Production, t/h</th></tr>' + p.est.map(([l, t, b]) => tr([l, f0(b), fmt(t, 1)])).join('') +
+      tr(['<b>Average</b> (standard deviation ' + fmt(p.sd, 2) + ')', '', '<b>' + fmt(p.avg, 1) + '</b>']) + tr(['Reported', '', fmt(p.rep, 1) + ` <span style="color:var(--mute)">(calculated ${p.dev >= 0 ? '+' : ''}${fmt(p.dev, 1)} %)</span>`]) + '</table>';
+    h += '<h4>Reformer balance</h4><table><tr><th></th><th>Process gas meter right</th><th>Process NG meter right</th><th>Metered</th></tr>' +
+      tr(['Process gas, Nm³/h', f0(R.B.PG), mt(R.C.PG, inp.procGas), f0(inp.procGas)]) + tr(['Process NG, Nm³/h', mt(R.B.PNG, inp.feedNG), f0(R.C.PNG), f0(inp.feedNG)]) +
+      tr(['Reformed gas, Nm³/h', f0(R.B.RG), f0(R.C.RG), `model ${f0(r.L['116'].nm3)}`]) + tr(['Bustle gas from reformed gas, Nm³/h', f0(R.B.BG), f0(R.C.BG), `model ${f0(r.L['121'].nm3)}`]) + '</table>' +
+      `<p class="pdi">Reformed gas H₂O from shift equilibrium at ${fmt(inp.Tref, 0)} °C: ${fmt(p.rgH2O, 2)} % (model ${fmt(r.L['116'].pct.H2O, 2)} %). Process gas H₂O from the balance ${fmt(R.pgH2Ocalc, 1)} % vs scrubber saturation ${fmt(R.pgH2Omodel, 1)} %.</p>`;
+    h += '<h4>Overall balance (bustle gas analysis)</h4><table><tr><th></th><th>Process gas meter right</th><th>Process NG meter right</th></tr>' +
+      tr(['Process gas, Nm³/h', f0(O.B.PG), mt(O.C.PG, inp.procGas)]) + tr(['Process NG, Nm³/h', mt(O.B.PNG, inp.feedNG), f0(O.C.PNG)]) + tr(['Bustle gas, Nm³/h', f0(O.B.BG), f0(O.C.BG)]) + '</table>' +
+      `<p class="pdi">Bustle gas H₂O ${fmt(O.bgH2O, 2)} % (model ${fmt(r.L['121'].pct.H2O, 2)} %).</p>`;
+    h += '<h4>Reduction furnace balance</h4><table>' + tr(['Bustle gas, Nm³/h', f0(F.BG)]) + tr(['Production, t/h', fmt(F.TPH, 1)]) + tr(['Top gas H₂O, %', fmt(F.topH2O, 2) + ` <span style="color:var(--mute)">(model ${fmt(r.L['101'].pct.H2O, 2)})</span>`]) +
+      tr(['Oxide to product ratio', fmt(F.oxDri, 3)]) + '</table>';
+  }
+  $('pdout').innerHTML = h;
+}
 function sheet(r) {
+  renderPD(r);
   const L = r.L, K = r.K, R = r.raw;
   $('r_d').textContent = `${fmt(K.refDuty, 1)} Gcal/h absorbed`;
   $('r_s').textContent = `CH₄ slip ${fmt(K.refCH4, 2)} % · conv ${fmt(K.refConv, 1)} %`;
